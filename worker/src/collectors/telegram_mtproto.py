@@ -7,6 +7,7 @@ from bs4 import BeautifulSoup
 from telethon import TelegramClient
 from telethon.errors import FloodWaitError, ChannelPrivateError, UsernameInvalidError
 from telethon.sessions import StringSession
+from telethon.tl.types import MessageEntityTextUrl
 
 from src.collectors.base import CollectedPost
 from src.config import settings
@@ -140,6 +141,27 @@ async def fetch_linked_screenshots(raw_text: str) -> list[str]:
     return urls[:8]
 
 
+def _expand_telethon_entities(text: str, entities) -> str:
+    """Expand MessageEntityTextUrl hyperlinks into 'label (url)' so masked links are preserved."""
+    if not text or not entities:
+        return text
+    url_entities = [e for e in entities if isinstance(e, MessageEntityTextUrl) and getattr(e, "url", None)]
+    if not url_entities:
+        return text
+    utf16 = text.encode("utf-16-le")
+    # Apply from end to start so earlier offsets remain valid
+    for ent in sorted(url_entities, key=lambda e: e.offset, reverse=True):
+        start_b = ent.offset * 2
+        end_b = (ent.offset + ent.length) * 2
+        if end_b > len(utf16) or start_b < 0:
+            continue
+        label = utf16[start_b:end_b].decode("utf-16-le", errors="ignore")
+        if ent.url and ent.url not in label:
+            replacement = f"{label} ({ent.url})".encode("utf-16-le")
+            utf16 = utf16[:start_b] + replacement + utf16[end_b:]
+    return utf16.decode("utf-16-le", errors="ignore")
+
+
 async def collect_telegram_source(
     client: TelegramClient,
     source: dict,
@@ -155,6 +177,11 @@ async def collect_telegram_source(
         return [], []
 
     last_msg_id = int(source["last_message_id"]) if source.get("last_message_id") else 0
+    # If we haven't backfilled this channel's history yet, fetch up to 200 recent messages
+    needs_backfill = len(known_post_ids) < 100
+    fetch_min_id = 0 if needs_backfill else last_msg_id
+    fetch_limit = max(settings.telegram_max_messages_per_source, 200) if needs_backfill else settings.telegram_max_messages_per_source
+
     posts: list[CollectedPost] = []
     deleted_ids: list[str] = []
 
@@ -162,13 +189,13 @@ async def collect_telegram_source(
         entity = await client.get_entity(target)
         username = getattr(entity, "username", None)
 
-        # 1. Fetch new messages since last_msg_id
+        # 1. Fetch new (or backfill) messages
         async for msg in client.iter_messages(
             entity,
-            min_id=last_msg_id,
-            limit=settings.telegram_max_messages_per_source,
+            min_id=fetch_min_id,
+            limit=fetch_limit,
         ):
-            text = msg.message or ""
+            text = _expand_telethon_entities(msg.message or "", getattr(msg, "entities", None))
             if not text.strip():
                 continue
             post_url = (

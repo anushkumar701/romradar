@@ -126,6 +126,8 @@ async def process_pipeline():
 
         if not post.media_urls:
             post.media_urls = await fetch_linked_screenshots(post.raw_text)
+        if not post.media_urls and post.post_url and "t.me/" in post.post_url:
+            post.media_urls = await fetch_linked_screenshots(f"Screenshots ({post.post_url})")
 
         if settings.dry_run:
             logger.info("[DRY RUN] Extracted %s (%s) -> score=%d status=%s", extracted.rom_name, extracted.codenames, score, ver_status)
@@ -162,6 +164,16 @@ async def process_pipeline():
             if dup_id:
                 release_id = dup_id
                 with conn.cursor() as cur:
+                    if post.media_urls:
+                        cur.execute(
+                            """
+                            UPDATE releases
+                            SET screenshots = %s
+                            WHERE id = %s
+                              AND COALESCE(jsonb_array_length(screenshots), 0) = 0
+                            """,
+                            (json.dumps(post.media_urls), release_id),
+                        )
                     cur.execute(
                         "INSERT INTO release_history (release_id, change_type, diff_summary, actor) VALUES (%s, %s, %s, %s)",
                         (release_id, "edited" if existing_post else "duplicate_merged", json.dumps({"source_id": src["id"]}), "worker"),
