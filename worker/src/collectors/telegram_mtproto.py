@@ -228,28 +228,43 @@ async def collect_telegram_source(
     return posts, deleted_ids
 
 
+async def _collect_public_fallback(sources: list[dict]) -> tuple[dict[int, list[CollectedPost]], dict[int, list[str]]]:
+    all_posts: dict[int, list[CollectedPost]] = {}
+    for src in sources:
+        if src.get("type") == "telegram_channel":
+            all_posts[src["id"]] = await collect_telegram_public_preview(src)
+    return all_posts, {}
+
+
 async def run_telegram_batch(sources: list[dict], known_posts_by_source: dict[int, list[str]]):
     if not (settings.telegram_api_id and settings.telegram_api_hash and settings.telegram_session_string):
         logger.info("Telegram MTProto not configured; using public web preview for public channels.")
-        all_posts: dict[int, list[CollectedPost]] = {}
-        for src in sources:
-            if src.get("type") == "telegram_channel":
-                all_posts[src["id"]] = await collect_telegram_public_preview(src)
-        return all_posts, {}
+        return await _collect_public_fallback(sources)
+
+    session_str = settings.telegram_session_string.strip()
+    try:
+        session = StringSession(session_str)
+    except Exception as e:
+        logger.warning("Invalid TELEGRAM_SESSION_STRING (%s); falling back to public web preview.", e)
+        return await _collect_public_fallback(sources)
 
     all_posts: dict[int, list[CollectedPost]] = {}
     all_deleted: dict[int, list[str]] = {}
 
-    async with TelegramClient(
-        StringSession(settings.telegram_session_string),
-        settings.telegram_api_id,
-        settings.telegram_api_hash,
-    ) as client:
-        for src in sources:
-            posts, deleted = await collect_telegram_source(
-                client, src, known_posts_by_source.get(src["id"], [])
-            )
-            all_posts[src["id"]] = posts
-            all_deleted[src["id"]] = deleted
+    try:
+        async with TelegramClient(
+            session,
+            settings.telegram_api_id,
+            settings.telegram_api_hash.strip(),
+        ) as client:
+            for src in sources:
+                posts, deleted = await collect_telegram_source(
+                    client, src, known_posts_by_source.get(src["id"], [])
+                )
+                all_posts[src["id"]] = posts
+                all_deleted[src["id"]] = deleted
+    except Exception as e:
+        logger.warning("Telegram MTProto batch failed (%s); falling back to public web preview.", e)
+        return await _collect_public_fallback(sources)
 
     return all_posts, all_deleted
