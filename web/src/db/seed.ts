@@ -195,36 +195,50 @@ async function seed() {
   const allCats = await db.select().from(categories);
   const catMap = Object.fromEntries(allCats.map((c) => [c.slug, c.id]));
 
-  // 4. ROM Projects (Real open-source Android ROM projects)
-  const romData = [
-    {
-      name: "LineageOS",
-      slug: "lineageos",
-      websiteUrl: "https://lineageos.org",
-      description: "A free and open-source operating system for various devices, based on the Android mobile platform with emphasis on stability, security, and longevity.",
-      cats: ["lineageos-based", "lightweight", "privacy-focused"],
-    },
-    {
-      name: "crDroid",
-      slug: "crdroid",
-      websiteUrl: "https://crdroid.net",
-      description: "Designed to increase performance and reliability over stock Android while bringing extensive customization features.",
-      cats: ["lineageos-based", "performance-focused"],
-    },
-    {
-      name: "Evolution X",
-      slug: "evolution-x",
-      websiteUrl: "https://evolution-x.org",
-      description: "A flashable custom ROM that brings a true Google Pixel feel to Android devices with additional customization.",
-      cats: ["pixel-based", "aosp-based", "performance-focused"],
-    },
-    {
-      name: "PixelOS",
-      slug: "pixelos",
-      websiteUrl: "https://pixelos.net",
-      description: "An AOSP-based ROM with Google apps included and all Pixel goodies, focused on minimal bloat and stability.",
-      cats: ["pixel-based", "aosp-based", "lightweight"],
-    },
+  // 4. ROM Projects (33 verified open-source Android ROM projects + aliases)
+  const romData: Array<{
+    name: string;
+    slug: string;
+    websiteUrl: string;
+    status: string;
+    supportedBrandsOnly?: string[] | null;
+    description: string;
+    cats: string[];
+    aliases: string[];
+  }> = [
+    { name: "LineageOS", slug: "lineageos", websiteUrl: "https://lineageos.org", status: "active", description: "Open-source OS focused on stability, security, and longevity.", cats: ["lineageos-based", "lightweight", "privacy-focused"], aliases: ["LineageOS", "Lineage", "LOS"] },
+    { name: "crDroid", slug: "crdroid", websiteUrl: "https://crdroid.net", status: "active", description: "Performance and reliability over stock Android with extensive customization.", cats: ["lineageos-based", "performance-focused"], aliases: ["crDroid", "crDroidAndroid"] },
+    { name: "Evolution X", slug: "evolution-x", websiteUrl: "https://evolution-x.org", status: "active", description: "Google Pixel feel with extensive customization.", cats: ["pixel-based", "aosp-based", "performance-focused"], aliases: ["Evolution X", "EvolutionX", "EvoX"] },
+    { name: "PixelOS", slug: "pixelos", websiteUrl: "https://pixelos.net", status: "active", description: "AOSP-based ROM with Google apps and Pixel goodies.", cats: ["pixel-based", "aosp-based", "lightweight"], aliases: ["PixelOS", "Pixel OS"] },
+    { name: "Pixel Experience", slug: "pixel-experience", websiteUrl: "https://get.pixelexperience.org", status: "unknown", description: "Pixel-like AOSP ROM.", cats: ["pixel-based", "aosp-based"], aliases: ["Pixel Experience", "PixelExperience", "PE"] },
+    { name: "Project Elixir", slug: "project-elixir", websiteUrl: "https://projectelixiros.com", status: "active", description: "Minimalist AOSP ROM with refined UI.", cats: ["aosp-based", "pixel-based"], aliases: ["Project Elixir", "Elixir", "ElixirOS"] },
+    { name: "DerpFest", slug: "derpfest", websiteUrl: "https://derpfest.org", status: "active", description: "AOSP-based ROM with curated customization.", cats: ["aosp-based"], aliases: ["DerpFest", "Derp"] },
+    { name: "AlphaDroid", slug: "alphadroid", websiteUrl: "https://github.com/AlphaDroid-Project", status: "active", description: "crDroid/Lineage-based ROM with UI & performance tweaks.", cats: ["lineageos-based", "performance-focused"], aliases: ["AlphaDroid"] },
+    { name: "Project Matrixx", slug: "project-matrixx", websiteUrl: "https://www.projectmatrixx.org", status: "unknown", description: "Feature-rich crDroid-based custom ROM.", cats: ["lineageos-based"], aliases: ["Project Matrixx", "Matrixx", "MatrixxOS"] },
+    { name: "CherishOS", slug: "cherishos", websiteUrl: "https://github.com/CherishOS", status: "active", description: "AOSP-based custom ROM.", cats: ["aosp-based"], aliases: ["CherishOS", "Cherish"] },
+    { name: "Lunaris-AOSP", slug: "lunaris", websiteUrl: "https://t.me/LunarisAOSP", status: "active", description: "AOSP-based custom ROM.", cats: ["aosp-based"], aliases: ["Lunaris-AOSP", "LunarisAOSP", "Lunaris"] },
+    { name: "ArrowOS", slug: "arrowos", websiteUrl: "https://arrowos.net", status: "unknown", description: "Clean, lightweight AOSP ROM.", cats: ["aosp-based", "lightweight"], aliases: ["ArrowOS", "Arrow"] },
+    { name: "RisingOS", slug: "risingos", websiteUrl: "https://github.com/RisingTechOSS", status: "active", description: "Feature-rich Lineage/AOSP custom ROM.", cats: ["lineageos-based"], aliases: ["RisingOS", "Rising"] },
+    { name: "Paranoid Android (AOSPA)", slug: "paranoid-android", websiteUrl: "https://paranoidandroid.co", status: "active", description: "CAF/AOSP ROM focused on polish and performance.", cats: ["aosp-based", "performance-focused"], aliases: ["Paranoid Android", "AOSPA"] },
+    { name: "VoltageOS", slug: "voltageos", websiteUrl: "https://github.com/VoltageOS", status: "active", description: "No-bloat AOSP ROM focused on battery and stability.", cats: ["aosp-based", "lightweight"], aliases: ["VoltageOS", "Voltage"] },
+    { name: "Infinity-X", slug: "project-infinity-x", websiteUrl: "https://github.com/ProjectInfinity-X", status: "active", description: "Customizable AOSP ROM.", cats: ["aosp-based"], aliases: ["Infinity-X", "Project Infinity-X", "Project Infinity", "InfinityX"] },
+    { name: "AxionOS", slug: "axionos", websiteUrl: "https://github.com/AxionAOSP", status: "active", description: "Performance-oriented AOSP ROM.", cats: ["aosp-based", "performance-focused"], aliases: ["AxionOS", "AxionAOSP"] },
+    { name: "Superior OS", slug: "superioros", websiteUrl: "https://github.com/SuperiorOS", status: "active", description: "Minimal AOSP ROM with essential features.", cats: ["aosp-based"], aliases: ["Superior OS", "SuperiorOS"] },
+    { name: "Havoc-OS", slug: "havoc-os", websiteUrl: "https://havoc-os.com", status: "active", description: "Material-inspired AOSP ROM.", cats: ["aosp-based"], aliases: ["Havoc-OS", "HavocOS"] },
+    { name: "PixysOS", slug: "pixysos", websiteUrl: "https://pixysos.com", status: "active", description: "Clean Pixel-oriented AOSP ROM.", cats: ["pixel-based", "aosp-based"], aliases: ["PixysOS", "Pixys"] },
+    { name: "Corvus", slug: "corvus", websiteUrl: "https://github.com/Corvus-R", status: "unknown", description: "Gaming and performance-oriented ROM.", cats: ["gaming-focused", "performance-focused"], aliases: ["Corvus", "CorvusOS", "Corvus OS"] },
+    { name: "YAAP", slug: "yaap", websiteUrl: "https://github.com/yaap", status: "active", description: "Yet Another AOSP Project.", cats: ["aosp-based", "lightweight"], aliases: ["YAAP"] },
+    { name: "BlissRoms", slug: "blissroms", websiteUrl: "https://blissroms.org", status: "unknown", description: "Open-source AOSP ROM for phones and tablets.", cats: ["aosp-based"], aliases: ["BlissRoms", "BlissOS", "Bliss"] },
+    { name: "/e/OS", slug: "e-os", websiteUrl: "https://e.foundation/e-os/", status: "active", description: "De-Googled privacy-focused mobile OS.", cats: ["privacy-focused", "lineageos-based"], aliases: ["/e/OS", "e/OS", "Murena /e/OS"] },
+    { name: "iodéOS", slug: "iodeos", websiteUrl: "https://iode.tech", status: "unknown", description: "Privacy-focused LineageOS-based OS with built-in blocker.", cats: ["privacy-focused", "lineageos-based"], aliases: ["iodéOS", "iodeOS"] },
+    { name: "CalyxOS", slug: "calyxos", websiteUrl: "https://calyxos.org", status: "unknown", supportedBrandsOnly: ["Google Pixel"], description: "Privacy-by-design Android OS (Pixel devices).", cats: ["privacy-focused", "aosp-based"], aliases: ["CalyxOS"] },
+    { name: "GrapheneOS", slug: "grapheneos", websiteUrl: "https://grapheneos.org", status: "active", supportedBrandsOnly: ["Google Pixel"], description: "Hardened privacy and security OS exclusively for Google Pixel devices.", cats: ["privacy-focused", "aosp-based"], aliases: ["GrapheneOS"] },
+    { name: "ProjectBlaze", slug: "project-blaze", websiteUrl: "https://github.com/ProjectBlaze", status: "active", description: "AOSP ROM with clean UI and gaming/battery tweaks.", cats: ["aosp-based"], aliases: ["ProjectBlaze", "Project Blaze"] },
+    { name: "SparkOS", slug: "sparkos", websiteUrl: "https://github.com/Spark-Rom", status: "active", description: "Feature-rich AOSP ROM.", cats: ["aosp-based"], aliases: ["SparkOS", "Spark"] },
+    { name: "Nusantara Project", slug: "nusantara-project", websiteUrl: "https://github.com/NusantaraProject-ROM", status: "unknown", description: "Community AOSP ROM.", cats: ["aosp-based"], aliases: ["Nusantara Project", "Nusantara"] },
+    { name: "Octavi OS", slug: "octavi-os", websiteUrl: "https://github.com/Octavi-OS", status: "active", description: "AOSP custom ROM.", cats: ["aosp-based"], aliases: ["Octavi OS", "OctaviOS"] },
+    { name: "LegionOS", slug: "legionos", websiteUrl: "https://github.com/legionos-org", status: "unknown", description: "AOSP custom ROM.", cats: ["aosp-based"], aliases: ["LegionOS"] },
+    { name: "HorizonDroid", slug: "horizondroid", websiteUrl: "https://github.com/HorizonDroid", status: "active", description: "AOSP custom ROM.", cats: ["aosp-based"], aliases: ["HorizonDroid", "Horizon"] },
   ];
 
   for (const r of romData) {
@@ -235,6 +249,8 @@ async function seed() {
         slug: r.slug,
         websiteUrl: r.websiteUrl,
         description: r.description,
+        status: r.status,
+        supportedBrandsOnly: r.supportedBrandsOnly ?? null,
       })
       .onConflictDoNothing({ target: romProjects.slug });
 

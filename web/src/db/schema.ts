@@ -123,8 +123,23 @@ export const romProjects = pgTable("rom_projects", {
   logoUrl: text("logo_url"),
   description: text("description"),
   websiteUrl: text("website_url"),
+  status: text("status").default("active").notNull(), // active | candidate | discontinued | unknown
+  supportedBrandsOnly: jsonb("supported_brands_only").$type<string[] | null>(),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });
+
+export const romAliases = pgTable(
+  "rom_aliases",
+  {
+    id: serial("id").primaryKey(),
+    romProjectId: integer("rom_project_id")
+      .references(() => romProjects.id, { onDelete: "cascade" })
+      .notNull(),
+    alias: text("alias").notNull(),
+    normalized: text("normalized").notNull().unique(),
+  },
+  (table) => [index("rom_aliases_project_idx").on(table.romProjectId)]
+);
 
 export const romProjectCategories = pgTable(
   "rom_project_categories",
