@@ -49,6 +49,8 @@ export async function POST(req: NextRequest) {
     }
 
     const unsubscribeToken = crypto.randomBytes(24).toString("hex");
+    const isWebPush = parsed.data.type === "web_push";
+    const confirmToken = isWebPush ? null : crypto.randomBytes(24).toString("hex");
     const [created] = await db
       .insert(subscriptions)
       .values({
@@ -60,12 +62,19 @@ export async function POST(req: NextRequest) {
         notifyNewRelease: parsed.data.notifyNewRelease,
         notifyUpdates: parsed.data.notifyUpdates,
         unsubscribeToken,
+        confirmToken,
+        confirmedAt: isWebPush ? new Date() : null,
         isActive: true,
       })
       .returning();
 
     return NextResponse.json(
-      { ok: true, id: created.id, unsubscribeToken },
+      {
+        ok: true,
+        id: created.id,
+        unsubscribeToken,
+        confirmRequired: !isWebPush,
+      },
       { status: 201 }
     );
   } catch (err) {

@@ -19,6 +19,7 @@ def dispatch_notifications(conn, release_id: int, device_id: int, rom_project_id
             """
             SELECT * FROM subscriptions
             WHERE is_active = true
+              AND (type = 'web_push' OR confirmed_at IS NOT NULL)
               AND (device_id IS NULL OR device_id = %s)
               AND (rom_project_id IS NULL OR rom_project_id = %s)
             """,

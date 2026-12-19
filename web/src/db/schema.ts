@@ -349,6 +349,8 @@ export const subscriptions = pgTable("subscriptions", {
   notifyNewRelease: boolean("notify_new_release").default(true).notNull(),
   notifyUpdates: boolean("notify_updates").default(true).notNull(),
   unsubscribeToken: text("unsubscribe_token").notNull().unique(),
+  confirmToken: text("confirm_token").unique(),
+  confirmedAt: timestamp("confirmed_at"),
   isActive: boolean("is_active").default(true).notNull(),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });
