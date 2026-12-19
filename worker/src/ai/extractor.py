@@ -117,7 +117,11 @@ async def extract_with_groq(raw_text: str, source_name: str) -> ExtractedRelease
     return None
 
 
-def extract_structured_fallback(raw_text: str, source_name: str) -> ExtractedRelease | None:
+def extract_structured_fallback(
+    raw_text: str,
+    source_name: str,
+    known_codenames: list[str] | None = None,
+) -> ExtractedRelease | None:
     """
     Deterministic regex fallback for structured external sources (SourceForge RSS,
     GitHub Releases) when Gemini/Groq API keys are not configured or rate-limited.
@@ -202,12 +206,11 @@ def extract_structured_fallback(raw_text: str, source_name: str) -> ExtractedRel
     if not rom_name:
         return None
 
-    codenames = []
-    for code in ("veux", "peux"):
-        if re.search(rf"\b{code}\b", lower_all):
+    candidate_codes = [c.lower().strip() for c in (known_codenames or ["veux", "peux"]) if c and c.strip()]
+    codenames: list[str] = []
+    for code in dict.fromkeys(candidate_codes):
+        if re.search(rf"(?<![a-z0-9]){re.escape(code)}(?![a-z0-9])", lower_all):
             codenames.append(code)
-    if not codenames and "veux" in source_name.lower():
-        codenames = ["veux"]
 
     android_ver = None
     am = re.search(
@@ -313,12 +316,18 @@ def extract_structured_fallback(raw_text: str, source_name: str) -> ExtractedRel
     )
 
 
-async def extract_release_info(raw_text: str, source_name: str) -> ExtractedRelease | None:
+async def extract_release_info(
+    raw_text: str,
+    source_name: str,
+    known_codenames: list[str] | None = None,
+    use_ai: bool = True,
+) -> ExtractedRelease | None:
     """Tries Gemini Flash first, then Groq free tier, then deterministic structured fallback."""
-    result = await extract_with_gemini(raw_text, source_name)
-    if result is not None:
-        return result
-    result = await extract_with_groq(raw_text, source_name)
-    if result is not None:
-        return result
-    return extract_structured_fallback(raw_text, source_name)
+    if use_ai:
+        result = await extract_with_gemini(raw_text, source_name)
+        if result is not None:
+            return result
+        result = await extract_with_groq(raw_text, source_name)
+        if result is not None:
+            return result
+    return extract_structured_fallback(raw_text, source_name, known_codenames=known_codenames)

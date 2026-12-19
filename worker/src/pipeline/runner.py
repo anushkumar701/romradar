@@ -164,7 +164,8 @@ async def process_pipeline():
         else:
             if not should_process_post(post.raw_text):
                 continue
-            extracted = await extract_release_info(post.raw_text, src["name"])
+            known_codes = [c for d in devices for c in [d["codename"], *(d.get("aliases") or [])] if c]
+            extracted = await extract_release_info(post.raw_text, src["name"], known_codenames=known_codes)
         if not extracted or not extracted.is_rom_related:
             continue
 

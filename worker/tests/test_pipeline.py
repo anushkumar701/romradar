@@ -161,3 +161,17 @@ def test_verify_codename_stone_vs_moonstone_and_multidevice_unproven():
     )
     _, pub_status2, _ = calculate_confidence_and_status(ext_no_android, marble, 90, True, "HTTP 200 OK", codename_status="verified")
     assert pub_status2 == "pending_review"
+
+
+def test_structured_fallback_detects_multiple_devices():
+    known = ["veux", "peux", "marble", "shiba", "salami", "spacewar"]
+    samples = [
+        ("Evolution X 10.7 for POCO F5 (marble)\nAndroid 15 | 2025-11-01\nhttps://sourceforge.net/projects/evolution-x/files/marble/EvolutionX-15.0-20251101-marble-10.7.zip/download", "marble"),
+        ("crDroid 11.5 Official | Pixel 8 (shiba)\nAndroid 15\nhttps://sourceforge.net/projects/crdroid/files/shiba/11.x/crDroidAndroid-15.0-20250610-shiba-v11.5.zip/download", "shiba"),
+        ("LineageOS 22.1 for OnePlus 11 (salami)\nAndroid 15\nhttps://download.lineageos.org/builds/salami/lineage-22.1-20250512-nightly-salami-signed.zip", "salami"),
+        ("DerpFest v15.2 for Nothing Phone 1 (spacewar)\nhttps://sourceforge.net/projects/derpfest/files/spacewar/DerpFest-v15.2-20250401-spacewar.zip/download", "spacewar"),
+    ]
+    for text, expected in samples:
+        ext = extract_structured_fallback(text, "Multi-Device Channel", known_codenames=known)
+        assert ext is not None
+        assert expected in ext.codenames
