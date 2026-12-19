@@ -12,6 +12,11 @@ export const brokenReportSchema = z.object({
   reporterNote: z.string().max(1000).optional(),
 });
 
+export const buildVoteSchema = z.object({
+  releaseId: z.number().int().positive(),
+  verdict: z.enum(["boots", "daily", "bugs", "bootloop"]),
+});
+
 export const userSubmissionSchema = z.object({
   submissionType: z.enum(["rom", "source"]),
   deviceCodename: z.string().min(2).max(64).trim(),

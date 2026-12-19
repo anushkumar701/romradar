@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/db";
 import {
   brands,
+  buildVotes,
   categories,
   deviceRoms,
   devices,
@@ -51,7 +52,7 @@ export async function GET(
     return NextResponse.json({ error: "Release not found" }, { status: 404 });
   }
 
-  const [cats, olderBuilds, postRefs, history] = await Promise.all([
+  const [cats, olderBuilds, postRefs, history, voteRows] = await Promise.all([
     db
       .select({ name: categories.name, slug: categories.slug })
       .from(romProjectCategories)
@@ -90,7 +91,22 @@ export async function GET(
       .from(releaseHistory)
       .where(eq(releaseHistory.releaseId, releaseId))
       .orderBy(desc(releaseHistory.createdAt)),
+    db
+      .select({
+        verdict: buildVotes.verdict,
+        count: sql<number>`count(*)::int`,
+      })
+      .from(buildVotes)
+      .where(eq(buildVotes.releaseId, releaseId))
+      .groupBy(buildVotes.verdict),
   ]);
+
+  const voteCounts: Record<string, number> = { boots: 0, daily: 0, bugs: 0, bootloop: 0 };
+  let totalVotes = 0;
+  for (const v of voteRows ?? []) {
+    voteCounts[v.verdict] = v.count;
+    totalVotes += v.count;
+  }
 
   return NextResponse.json({
     ...row,
@@ -98,5 +114,9 @@ export async function GET(
     allBuilds: olderBuilds,
     sourceReferences: postRefs,
     history,
+    voteSummary: {
+      totalVotes,
+      counts: totalVotes >= 3 ? voteCounts : null,
+    },
   });
 }

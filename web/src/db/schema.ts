@@ -371,6 +371,23 @@ export const automationLogs = pgTable(
   (table) => [index("automation_logs_run_idx").on(table.runId)]
 );
 
+// 15. Build Votes (Community stability verdicts)
+export const buildVotes = pgTable(
+  "build_votes",
+  {
+    id: serial("id").primaryKey(),
+    releaseId: integer("release_id")
+      .references(() => releases.id, { onDelete: "cascade" })
+      .notNull(),
+    voterHash: text("voter_hash").notNull(),
+    verdict: text("verdict").notNull(), // boots | daily | bugs | bootloop
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex("build_votes_unique_idx").on(table.releaseId, table.voterHash),
+  ]
+);
+
 // Relations
 export const brandsRelations = relations(brands, ({ many }) => ({
   devices: many(devices),
