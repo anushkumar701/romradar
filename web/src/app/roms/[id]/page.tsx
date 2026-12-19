@@ -53,7 +53,7 @@ interface ReleaseDetailData {
     lifecycleStatus: string;
     supportedCodenames: string[];
   };
-  device: { name: string; codename: string };
+  device: { name: string; codename: string; preflash?: string[] };
   brand: { name: string };
   romProject: { name: string; description: string | null; websiteUrl: string | null };
   maintainer: { name: string; verified: boolean } | null;
@@ -96,6 +96,7 @@ export default function RomDetailPage({
   const [reportSent, setReportSent] = useState(false);
   const [reportError, setReportError] = useState("");
   const [voteFeedback, setVoteFeedback] = useState("");
+  const [checkedSteps, setCheckedSteps] = useState<Record<number, boolean>>({});
 
   const castVote = async (verdict: "boots" | "daily" | "bugs" | "bootloop") => {
     if (!data) return;
@@ -545,12 +546,35 @@ export default function RomDetailPage({
               <BookOpen className="w-4 h-4 text-emerald-400" />
               Before You Flash (Checklist)
             </h2>
-            <ul className="list-disc pl-4 space-y-1.5 text-slate-400">
-              <li>Confirm your exact device codename (<strong>{device.codename}</strong>).</li>
-              <li>Back up all important photos &amp; data before unlocking bootloader.</li>
-              <li><strong>Vanilla</strong> = no Google apps; <strong>GApps</strong> = Play Store included.</li>
-              <li>Always read the original post above for ROM-specific recovery/firmware steps.</li>
-            </ul>
+            {device.preflash && device.preflash.length > 0 ? (
+              <div className="space-y-2">
+                {device.preflash.map((step, idx) => (
+                  <label
+                    key={idx}
+                    className="flex items-start gap-2.5 text-slate-300 cursor-pointer"
+                  >
+                    <input
+                      type="checkbox"
+                      checked={Boolean(checkedSteps[idx])}
+                      onChange={(e) =>
+                        setCheckedSteps((prev) => ({
+                          ...prev,
+                          [idx]: e.target.checked,
+                        }))
+                      }
+                      className="mt-0.5 rounded border-slate-700 bg-[#0b0f14] text-emerald-500"
+                    />
+                    <span className={checkedSteps[idx] ? "line-through text-slate-500" : ""}>
+                      {step}
+                    </span>
+                  </label>
+                ))}
+              </div>
+            ) : (
+              <p className="text-amber-300/90">
+                Unverified — follow the maintainer&apos;s instructions in the original announcement.
+              </p>
+            )}
           </div>
 
           {/* Report Broken Link */}
