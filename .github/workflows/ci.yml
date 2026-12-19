@@ -39,3 +39,6 @@ jobs:
       - name: TypeScript check
         working-directory: web
         run: npx tsc --noEmit
+      - name: Run web unit tests
+        working-directory: web
+        run: npx vitest run

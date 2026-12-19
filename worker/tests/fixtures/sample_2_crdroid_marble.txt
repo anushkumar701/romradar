@@ -1,0 +1,6 @@
+crDroid v11.5 Official for POCO F5 (marble)
+Android 15 | 2025-06-15
+Maintainer: @dev_maintainer_b
+
+Download: https://sourceforge.net/projects/crdroid/files/marble/11.x/crDroidAndroid-15.0-20250615-marble-v11.5.zip/download
+Known Bugs: None

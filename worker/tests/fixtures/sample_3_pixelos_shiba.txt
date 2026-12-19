@@ -1,0 +1,6 @@
+PixelOS 15.0 | Official
+Device: Google Pixel 8 (shiba)
+Build Date: 20250520
+
+Download: https://sourceforge.net/projects/pixelos/files/shiba/PixelOS_shiba-15.0-20250520.zip/download
+GApps included.

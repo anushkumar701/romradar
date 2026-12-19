@@ -1,0 +1,10 @@
+Evolution X 10.7 | OFFICIAL
+Device: POCO X4 Pro 5G (veux/peux)
+Android: 15
+Build Date: 2025-11-12
+Maintainer: @dev_maintainer_a
+
+Download (https://sourceforge.net/projects/evolution-x/files/veux/15/EvolutionX-15.0-20251112-veux-10.7-Official.zip/download)
+Notes:
+- Clean flash mandatory if coming from Android 14
+- Kernel: Stock Positron

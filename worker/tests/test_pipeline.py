@@ -1,4 +1,6 @@
-from src.ai.extractor import ExtractedRelease, extract_structured_fallback
+from pathlib import Path
+import pytest
+from src.ai.extractor import ExtractedRelease, extract_release_info, extract_structured_fallback
 from src.ai.prefilter import should_process_post
 from src.pipeline.deduplicator import compute_content_hash, is_duplicate_release
 from src.pipeline.discovery import discover_candidate_sources
@@ -175,3 +177,32 @@ def test_structured_fallback_detects_multiple_devices():
         ext = extract_structured_fallback(text, "Multi-Device Channel", known_codenames=known)
         assert ext is not None
         assert expected in ext.codenames
+
+
+FIXTURES_DIR = Path(__file__).parent / "fixtures"
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    "filename,expected_rom,expected_codename,expected_android,expected_status",
+    [
+        ("sample_1_evox_veux.txt", "Evolution X", "veux", "15", "official"),
+        ("sample_2_crdroid_marble.txt", "crDroid", "marble", "15", "official"),
+        ("sample_3_pixelos_shiba.txt", "PixelOS", "shiba", "15", "official"),
+        ("sample_4_lineage_salami.txt", "LineageOS", "salami", "15", "official"),
+        ("sample_5_hyperos_port_veux.txt", "HyperOS", "veux", "15", "unofficial"),
+    ],
+)
+async def test_fixture_posts_parse_without_ai(
+    filename, expected_rom, expected_codename, expected_android, expected_status
+):
+    raw_text = (FIXTURES_DIR / filename).read_text(encoding="utf-8")
+    known = ["veux", "peux", "marble", "shiba", "salami"]
+    ext = await extract_release_info(
+        raw_text, "Test Channel", known_codenames=known, use_ai=False
+    )
+    assert ext is not None
+    assert ext.rom_name == expected_rom
+    assert expected_codename in ext.codenames
+    assert ext.android_version == expected_android
+    assert ext.official_status == expected_status
