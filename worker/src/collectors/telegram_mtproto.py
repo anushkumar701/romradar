@@ -177,10 +177,10 @@ async def collect_telegram_source(
         return [], []
 
     last_msg_id = int(source["last_message_id"]) if source.get("last_message_id") else 0
-    # If we haven't backfilled this channel's history yet, fetch up to 100 recent messages
-    needs_backfill = len(known_post_ids) < 50
+    # If we haven't backfilled this channel's history yet, fetch up to 25 recent messages
+    needs_backfill = len(known_post_ids) < 20
     fetch_min_id = 0 if needs_backfill else last_msg_id
-    fetch_limit = max(settings.telegram_max_messages_per_source, 100) if needs_backfill else settings.telegram_max_messages_per_source
+    fetch_limit = max(settings.telegram_max_messages_per_source, 25) if needs_backfill else settings.telegram_max_messages_per_source
 
     posts: list[CollectedPost] = []
     deleted_ids: list[str] = []

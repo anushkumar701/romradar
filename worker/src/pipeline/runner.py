@@ -120,7 +120,19 @@ async def process_pipeline():
             conn.commit()
 
     source_map = {s["id"]: s for s in sources}
-    logger.info("Collected %d candidate posts", len(collected_posts))
+    # Interleave posts round-robin by source_id so no channel or device is ever starved
+    by_source: dict[int, list] = {}
+    for p in collected_posts:
+        by_source.setdefault(p.source_id, []).append(p)
+    interleaved_posts = []
+    max_len = max((len(v) for v in by_source.values()), default=0)
+    for idx in range(max_len):
+        for src_posts in by_source.values():
+            if idx < len(src_posts):
+                interleaved_posts.append(src_posts[idx])
+    collected_posts = interleaved_posts
+
+    logger.info("Collected %d candidate posts across %d sources (interleaved)", len(collected_posts), len(by_source))
 
     verified_url_cache: dict[str, tuple[bool, str]] = {}
     run_deadline = time.monotonic() + 18 * 60
