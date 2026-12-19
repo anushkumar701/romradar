@@ -77,7 +77,10 @@ async def collect_ota_json(source: dict) -> list[CollectedPost]:
                     rom_name = candidate
                     break
 
-            codename = (source.get("metadata") or {}).get("codename") or "veux"
+            codename = (source.get("metadata") or {}).get("codename")
+            if not codename:
+                cm = re.search(r"/devices/([a-z0-9_]+)/|/([a-z0-9_]+)\.json", url, re.I)
+                codename = (cm.group(1) or cm.group(2)).lower() if cm else "veux"
             structured = {
                 "is_rom_related": True,
                 "announcement_type": "new_release",

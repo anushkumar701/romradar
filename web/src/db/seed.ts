@@ -24,27 +24,150 @@ async function seed() {
     { name: "Redmi", slug: "redmi" },
     { name: "OnePlus", slug: "oneplus" },
     { name: "Google Pixel", slug: "google-pixel" },
+    { name: "Samsung", slug: "samsung" },
+    { name: "Nothing", slug: "nothing" },
+    { name: "Realme", slug: "realme" },
+    { name: "Motorola", slug: "motorola" },
   ];
 
   for (const b of brandData) {
     await db.insert(brands).values(b).onConflictDoNothing({ target: brands.slug });
   }
-  const [poco] = await db.select().from(brands).where(eq(brands.slug, "poco"));
+  const allBrands = await db.select().from(brands);
+  const brandMap = Object.fromEntries(allBrands.map((b) => [b.slug, b.id]));
 
-  // 2. Devices (Initial launch: POCO X4 Pro 5G - veux / peux)
-  await db
-    .insert(devices)
-    .values({
-      brandId: poco.id,
+  // 2. Devices (Launch device veux/peux + multi-brand expansion)
+  const deviceSeeds = [
+    {
+      brandId: brandMap["poco"],
       name: "POCO X4 Pro 5G",
       codename: "veux",
       aliases: ["peux"],
       unifiedGroupId: "veux-peux-unified",
       soc: "Qualcomm Snapdragon 695 5G (SM6375)",
-      displayInfo: "6.67\" FHD+ 120Hz AMOLED",
-      isActive: true,
-    })
-    .onConflictDoNothing({ target: devices.codename });
+      displayInfo: '6.67" FHD+ 120Hz AMOLED',
+    },
+    {
+      brandId: brandMap["poco"],
+      name: "POCO X5 5G",
+      codename: "moonstone",
+      aliases: [],
+      soc: "Qualcomm Snapdragon 695 5G",
+      displayInfo: '6.67" FHD+ 120Hz AMOLED',
+    },
+    {
+      brandId: brandMap["poco"],
+      name: "POCO F5",
+      codename: "marble",
+      aliases: [],
+      soc: "Qualcomm Snapdragon 7+ Gen 2",
+      displayInfo: '6.67" FHD+ 120Hz AMOLED',
+    },
+    {
+      brandId: brandMap["redmi"],
+      name: "Redmi Note 12 5G",
+      codename: "sunstone",
+      aliases: [],
+      soc: "Qualcomm Snapdragon 4 Gen 1",
+      displayInfo: '6.67" FHD+ 120Hz AMOLED',
+    },
+    {
+      brandId: brandMap["redmi"],
+      name: "Redmi Note 11",
+      codename: "spes",
+      aliases: ["spesn"],
+      unifiedGroupId: "spes-spesn-unified",
+      soc: "Qualcomm Snapdragon 680",
+      displayInfo: '6.43" FHD+ 90Hz AMOLED',
+    },
+    {
+      brandId: brandMap["xiaomi"],
+      name: "Xiaomi 13",
+      codename: "fuxi",
+      aliases: [],
+      soc: "Qualcomm Snapdragon 8 Gen 2",
+      displayInfo: '6.36" FHD+ 120Hz OLED',
+    },
+    {
+      brandId: brandMap["oneplus"],
+      name: "OnePlus 11",
+      codename: "salami",
+      aliases: [],
+      soc: "Qualcomm Snapdragon 8 Gen 2",
+      displayInfo: '6.7" QHD+ 120Hz LTPO3 AMOLED',
+    },
+    {
+      brandId: brandMap["oneplus"],
+      name: "OnePlus 9 Pro",
+      codename: "lemonadep",
+      aliases: [],
+      soc: "Qualcomm Snapdragon 888",
+      displayInfo: '6.7" QHD+ 120Hz LTPO AMOLED',
+    },
+    {
+      brandId: brandMap["google-pixel"],
+      name: "Pixel 8",
+      codename: "shiba",
+      aliases: [],
+      soc: "Google Tensor G3",
+      displayInfo: '6.2" FHD+ 120Hz OLED',
+    },
+    {
+      brandId: brandMap["google-pixel"],
+      name: "Pixel 7",
+      codename: "panther",
+      aliases: [],
+      soc: "Google Tensor G2",
+      displayInfo: '6.3" FHD+ 90Hz OLED',
+    },
+    {
+      brandId: brandMap["samsung"],
+      name: "Galaxy A52s 5G",
+      codename: "a52sxq",
+      aliases: [],
+      soc: "Qualcomm Snapdragon 778G 5G",
+      displayInfo: '6.5" FHD+ 120Hz Super AMOLED',
+    },
+    {
+      brandId: brandMap["nothing"],
+      name: "Nothing Phone (1)",
+      codename: "spacewar",
+      aliases: [],
+      soc: "Qualcomm Snapdragon 778G+",
+      displayInfo: '6.55" FHD+ 120Hz OLED',
+    },
+    {
+      brandId: brandMap["nothing"],
+      name: "Nothing Phone (2)",
+      codename: "pong",
+      aliases: [],
+      soc: "Qualcomm Snapdragon 8+ Gen 1",
+      displayInfo: '6.7" FHD+ 120Hz LTPO OLED',
+    },
+    {
+      brandId: brandMap["realme"],
+      name: "Realme GT Neo 2",
+      codename: "bitra",
+      aliases: [],
+      soc: "Qualcomm Snapdragon 870",
+      displayInfo: '6.62" FHD+ 120Hz AMOLED',
+    },
+    {
+      brandId: brandMap["motorola"],
+      name: "Moto Edge 30",
+      codename: "dubai",
+      aliases: [],
+      soc: "Qualcomm Snapdragon 778G+",
+      displayInfo: '6.5" FHD+ 144Hz pOLED',
+    },
+  ];
+
+  for (const d of deviceSeeds) {
+    await db
+      .insert(devices)
+      .values({ ...d, isActive: true })
+      .onConflictDoNothing({ target: devices.codename });
+  }
 
   const [veux] = await db
     .select()
