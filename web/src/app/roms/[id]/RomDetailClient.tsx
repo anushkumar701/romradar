@@ -6,18 +6,17 @@ import {
   Download,
   ShieldAlert,
   CheckCircle2,
-  ExternalLink,
   Flag,
-  History,
-  Cpu,
-  Terminal,
-  Bug,
   Copy,
   Check,
-  Layers,
-  BookOpen,
+  AlertTriangle,
+  Radio,
+  Globe,
+  Github,
+  Send,
+  HardDrive,
 } from "lucide-react";
-import { ChangelogViewer } from "@/components/ChangelogViewer";
+import { MarkdownChangelog } from "@/components/MarkdownChangelog";
 import { ScreenshotGallery } from "@/components/ScreenshotGallery";
 
 interface ReleaseDetailData {
@@ -29,6 +28,7 @@ interface ReleaseDetailData {
     variant: string;
     downloadUrl: string | null;
     sha256: string | null;
+    fileSize?: number | null;
     recoveryUrl: string | null;
     changelogUrl: string | null;
     firmwareReq: string | null;
@@ -39,6 +39,7 @@ interface ReleaseDetailData {
     kernelInfo: string | null;
     selinuxStatus: string | null;
     screenshots: string[];
+    screenshotSourceUrl?: string | null;
     confidenceScore: number;
     verificationStatus: string;
     codenameStatus?: string;
@@ -55,7 +56,12 @@ interface ReleaseDetailData {
   };
   device: { name: string; codename: string; preflash?: string[] };
   brand: { name: string };
-  romProject: { name: string; description: string | null; websiteUrl: string | null };
+  romProject: {
+    name: string;
+    slug?: string;
+    description: string | null;
+    websiteUrl: string | null;
+  };
   maintainer: { name: string; verified: boolean } | null;
   categories: { name: string; slug: string }[];
   allBuilds: {
@@ -65,16 +71,22 @@ interface ReleaseDetailData {
     androidVersion: string | null;
     variant: string;
     downloadUrl: string | null;
+    verificationStatus?: string;
   }[];
   sourceReferences: {
     id: number;
     postUrl: string | null;
     rawText: string | null;
     isDeleted: boolean;
+    fetchedAt?: string | null;
     sourceName: string;
     sourceType: string;
+    sourceUrl?: string | null;
+    sourceLastCheckedAt?: string | null;
   }[];
   history: { id: number; changeType: string; actor: string; createdAt: string }[];
+  openReportsCount?: number;
+  romMedia?: string[];
   otherRomsForDevice?: {
     releaseId: number;
     romName: string;
@@ -89,7 +101,70 @@ interface ReleaseDetailData {
   }[];
 }
 
-export default function RomDetailPage({
+function formatDateAbs(dateStr: string | null | undefined): string {
+  if (!dateStr) return "Not provided by the maintainer";
+  const d = new Date(dateStr);
+  if (Number.isNaN(d.getTime())) return dateStr;
+  return d.toLocaleDateString("en-GB", {
+    day: "2-digit",
+    month: "short",
+    year: "numeric",
+  });
+}
+
+function formatAgo(dateStr: string | null | undefined): string | null {
+  if (!dateStr) return null;
+  const d = new Date(dateStr);
+  if (Number.isNaN(d.getTime())) return null;
+  const days = Math.max(0, Math.floor((Date.now() - d.getTime()) / 86400000));
+  if (days === 0) return "today";
+  if (days === 1) return "1 day ago";
+  return `${days} days ago`;
+}
+
+function hostLabel(url: string | null | undefined): string {
+  if (!url) return "Source";
+  try {
+    const h = new URL(url).hostname.toLowerCase();
+    if (h.includes("sourceforge.net")) return "SourceForge";
+    if (h.includes("github.com")) return "GitHub";
+    if (h === "t.me" || h.endsWith(".t.me")) return "Telegram";
+    if (h.includes("pixeldrain.com")) return "PixelDrain";
+    if (h.includes("drive.google.com")) return "Google Drive";
+    if (h.includes("mediafire.com")) return "MediaFire";
+    if (h.includes("lineageos.org")) return "LineageOS";
+    if (h.includes("grapheneos.org")) return "GrapheneOS";
+    return h.replace(/^www\./, "");
+  } catch {
+    return "External link";
+  }
+}
+
+function formatFileSize(bytes: number | null | undefined): string {
+  if (!bytes || bytes <= 0) return "Not provided by the maintainer";
+  const gb = bytes / (1024 * 1024 * 1024);
+  if (gb >= 1) return `${gb.toFixed(2)} GB`;
+  const mb = bytes / (1024 * 1024);
+  return `${mb.toFixed(0)} MB`;
+}
+
+function sourceTypeLabel(type: string): { label: string; Icon: typeof Globe } {
+  switch (type) {
+    case "telegram_channel":
+    case "telegram_group":
+      return { label: "Telegram channel", Icon: Send };
+    case "ota_json":
+      return { label: "Official OTA", Icon: Radio };
+    case "github_repo":
+      return { label: "GitHub release", Icon: Github };
+    case "sourceforge":
+      return { label: "SourceForge", Icon: HardDrive };
+    default:
+      return { label: "Website", Icon: Globe };
+  }
+}
+
+export default function RomDetailClient({
   params,
 }: {
   params: Promise<{ id: string }>;
@@ -99,55 +174,76 @@ export default function RomDetailPage({
   const [loading, setLoading] = useState(true);
   const [fetchError, setFetchError] = useState("");
   const [copiedSha, setCopiedSha] = useState(false);
+
+  const [reportOpen, setReportOpen] = useState(false);
   const [reportReason, setReportReason] = useState("broken_download_link");
   const [reportNote, setReportNote] = useState("");
-  const [reportSent, setReportSent] = useState(false);
-  const [reportError, setReportError] = useState("");
-  const [checkedSteps, setCheckedSteps] = useState<Record<number, boolean>>({});
+  const [reportMsg, setReportMsg] = useState("");
+
+  const [ssOpen, setSsOpen] = useState(false);
+  const [ssUrl, setSsUrl] = useState("");
+  const [ssMsg, setSsMsg] = useState("");
 
   useEffect(() => {
     fetch(`/api/roms/${id}`)
-      .then(async (r) => {
-        if (r.status === 404) return null;
-        if (!r.ok) throw new Error("Failed to load release details.");
+      .then((r) => {
+        if (!r.ok) throw new Error("Release not found");
         return r.json();
       })
-      .then((d) => setData(d))
-      .catch((err) => setFetchError(err instanceof Error ? err.message : "Failed to load release."))
+      .then(setData)
+      .catch((e) => setFetchError(e.message))
       .finally(() => setLoading(false));
   }, [id]);
 
-  const copySha = () => {
-    if (!data?.release.sha256) return;
-    navigator.clipboard.writeText(data.release.sha256);
-    setCopiedSha(true);
-    setTimeout(() => setCopiedSha(false), 2000);
-  };
-
-  const submitReport = async (e: React.FormEvent) => {
+  async function submitReport(e: React.FormEvent) {
     e.preventDefault();
     if (!data) return;
-    setReportError("");
-    try {
-      const res = await fetch("/api/reports", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          releaseId: data.release.id,
-          reason: reportReason,
-          reporterNote: reportNote,
-        }),
-      });
-      if (res.ok) {
-        setReportSent(true);
-        setReportNote("");
-      } else {
-        setReportError("Could not submit report. Please try again.");
-      }
-    } catch {
-      setReportError("Network error while submitting report.");
+    setReportMsg("Checking link and submitting…");
+    const res = await fetch("/api/reports", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        releaseId: data.release.id,
+        reason: reportReason,
+        reporterNote: reportNote,
+      }),
+    });
+    const d = await res.json().catch(() => ({}));
+    if (res.ok) {
+      setReportMsg(
+        d.linkCheck
+          ? `Report recorded (${d.report?.status || "open"}): ${d.linkCheck}`
+          : "Report submitted. Thank you."
+      );
+      setReportNote("");
+    } else {
+      setReportMsg(d.error || "Could not submit report.");
     }
-  };
+  }
+
+  async function submitScreenshots(e: React.FormEvent) {
+    e.preventDefault();
+    if (!data) return;
+    setSsMsg("Submitting…");
+    const res = await fetch("/api/submissions", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        submissionType: "screenshots",
+        deviceCodename: data.device.codename,
+        romName: data.romProject.name,
+        url: ssUrl,
+        notes: `Suggested for release #${data.release.id}`,
+      }),
+    });
+    const d = await res.json().catch(() => ({}));
+    if (res.ok) {
+      setSsMsg("Submitted for review. Thank you!");
+      setSsUrl("");
+    } else {
+      setSsMsg(d.error || "Could not submit screenshot link.");
+    }
+  }
 
   if (loading) {
     return (
@@ -157,483 +253,665 @@ export default function RomDetailPage({
       </div>
     );
   }
-  if (fetchError) return <div className="text-rose-400">{fetchError}</div>;
-  if (!data) return <div className="text-rose-400">Release not found.</div>;
 
-  const { release, deviceRom, device, brand, romProject, maintainer } = data;
-  const isUnverified =
-    deviceRom.officialStatus === "unknown" ||
-    release.verificationStatus === "pending_review" ||
-    !release.sha256;
+  if (fetchError || !data) {
+    return (
+      <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-8 text-center space-y-3">
+        <p className="text-base font-semibold text-[var(--text)]">
+          {fetchError || "Release not found"}
+        </p>
+        <Link
+          href="/devices"
+          className="inline-flex min-h-[44px] items-center rounded-xl bg-[var(--accent)] px-4 text-sm font-semibold text-white"
+        >
+          Browse devices
+        </Link>
+      </div>
+    );
+  }
+
+  const { release, device, romProject, deviceRom, maintainer, sourceReferences } = data;
+  const primaryRef = sourceReferences[0] ?? null;
+  const secondaryRefs = sourceReferences.slice(1);
+  const buildAgo = formatAgo(release.buildDate);
+  const checkedAgo = formatAgo(release.linkCheckedAt);
+
+  const releaseScreenshots =
+    release.screenshots && release.screenshots.length > 0
+      ? release.screenshots
+      : data.romMedia || [];
+  const isRomFallback =
+    (!release.screenshots || release.screenshots.length === 0) &&
+    (data.romMedia?.length ?? 0) > 0;
+
+  const missingText = "Not provided by the maintainer";
+  const preflashMissing = "Not specified, check the maintainer's post";
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-6">
       {/* Breadcrumb */}
-      <nav aria-label="Breadcrumb" className="flex items-center gap-2 text-xs text-slate-400">
-        <Link href="/" className="hover:text-emerald-400">Home</Link>
+      <nav className="text-xs text-[var(--text-muted)] flex flex-wrap items-center gap-1.5">
+        <Link href="/" className="hover:text-[var(--text)]">
+          Home
+        </Link>
         <span>/</span>
-        <Link href="/devices" className="hover:text-emerald-400">Devices</Link>
+        <Link
+          href={`/devices/${device.codename}`}
+          className="hover:text-[var(--text)]"
+        >
+          {device.name} ({device.codename})
+        </Link>
         <span>/</span>
-        <Link href={`/devices/${device.codename}`} className="hover:text-emerald-400 font-mono">{device.codename}</Link>
-        <span>/</span>
-        <span className="text-slate-200 font-medium">{romProject.name}</span>
+        <span className="text-[var(--text)] font-medium">{romProject.name}</span>
       </nav>
 
-      {/* Header */}
-      <div className="rounded-2xl border border-slate-800 bg-[#121821] p-6 sm:p-8 space-y-4">
-        <div className="flex flex-wrap items-center gap-2">
-          <span
-            className={`text-xs font-semibold uppercase px-2.5 py-1 rounded-full border ${
-              deviceRom.officialStatus === "official"
-                ? "bg-emerald-500/15 text-emerald-300 border-emerald-500/30"
-                : deviceRom.officialStatus === "unofficial"
-                ? "bg-amber-500/15 text-amber-300 border-amber-500/30"
-                : "bg-slate-700/40 text-slate-300 border-slate-600/40"
-            }`}
+      {/* Header & Action Buttons (I.2) */}
+      <section className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-5 sm:p-6 space-y-5">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div className="space-y-1.5">
+            <div className="flex flex-wrap items-center gap-2">
+              <span
+                className={`rounded-full px-2.5 py-0.5 text-xs font-semibold border ${
+                  deviceRom.officialStatus === "official"
+                    ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-500"
+                    : "border-[var(--border)] bg-[var(--surface-muted)] text-[var(--text-muted)]"
+                }`}
+              >
+                {deviceRom.officialStatus === "official"
+                  ? "Official"
+                  : "Unofficial"}
+              </span>
+              {release.androidVersion && (
+                <span className="rounded-full border border-[var(--border)] bg-[var(--surface-muted)] px-2.5 py-0.5 text-xs font-semibold text-[var(--text)]">
+                  Android {release.androidVersion}
+                </span>
+              )}
+              <span className="rounded-full border border-[var(--border)] bg-[var(--surface-muted)] px-2.5 py-0.5 text-xs font-mono text-[var(--text-muted)]">
+                {device.codename}
+              </span>
+            </div>
+            <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-[var(--text)]">
+              {romProject.name} {release.romVersion || ""}
+            </h1>
+            <p className="text-sm text-[var(--text-muted)]">
+              For {device.name} ({device.codename})
+            </p>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setReportOpen(!reportOpen)}
+            className="min-h-[44px] inline-flex items-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface-muted)] px-4 text-xs font-semibold text-[var(--text-muted)] hover:text-[var(--text)] hover:border-[var(--accent)] cursor-pointer"
           >
-            {deviceRom.officialStatus}
-          </span>
-          <span className="text-xs font-medium px-2.5 py-1 rounded-full bg-sky-500/15 text-sky-300 border border-sky-500/30">
-            Android {release.androidVersion ?? "Unknown"}
-          </span>
-          <span className="text-xs font-medium px-2.5 py-1 rounded-full bg-slate-800 text-slate-300">
-            Variant: {release.variant}
-          </span>
-          <span className="text-xs font-medium px-2.5 py-1 rounded-full bg-slate-800 text-slate-300">
-            Status: {deviceRom.lifecycleStatus}
-          </span>
-          {romProject.websiteUrl && (
+            <Flag className="w-4 h-4" />
+            Report a problem
+          </button>
+        </div>
+
+        {/* Action buttons with destination host labels (I.2) */}
+        <div className="flex flex-wrap gap-3">
+          {release.downloadUrl && (
             <a
-              href={romProject.websiteUrl}
+              href={release.downloadUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="text-xs font-medium px-2.5 py-1 rounded-full bg-slate-800 hover:bg-slate-700 text-emerald-300 flex items-center gap-1 transition"
+              title={release.downloadUrl}
+              className="min-h-[44px] inline-flex items-center gap-2 rounded-xl bg-[var(--accent)] px-5 text-sm font-semibold text-white hover:opacity-90"
             >
-              Official Site <ExternalLink className="w-3 h-3" />
+              <Download className="w-4 h-4" />
+              Download · {hostLabel(release.downloadUrl)}
+            </a>
+          )}
+          {release.recoveryUrl && (
+            <a
+              href={release.recoveryUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              title={release.recoveryUrl}
+              className="min-h-[44px] inline-flex items-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface-muted)] px-4 text-sm font-semibold text-[var(--text)] hover:border-[var(--accent)]"
+            >
+              Recovery image · {hostLabel(release.recoveryUrl)}
+            </a>
+          )}
+          {release.changelogUrl && (
+            <a
+              href={release.changelogUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              title={release.changelogUrl}
+              className="min-h-[44px] inline-flex items-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface-muted)] px-4 text-sm font-semibold text-[var(--text)] hover:border-[var(--accent)]"
+            >
+              Changelog · {hostLabel(release.changelogUrl)}
+            </a>
+          )}
+          {primaryRef?.postUrl && (
+            <a
+              href={primaryRef.postUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              title={primaryRef.postUrl}
+              className="min-h-[44px] inline-flex items-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface-muted)] px-4 text-sm font-semibold text-[var(--text)] hover:border-[var(--accent)]"
+            >
+              Source post · {hostLabel(primaryRef.postUrl)}
             </a>
           )}
         </div>
 
-        <h1 className="text-3xl font-bold text-white">
-          {romProject.name} {release.romVersion ?? ""}
-        </h1>
-        <p className="text-slate-300 text-sm">
-          For{" "}
-          <Link href={`/devices/${device.codename}`} className="text-emerald-400 hover:underline font-medium">
-            {device.name.toLowerCase().startsWith(brand.name.toLowerCase())
-              ? device.name
-              : `${brand.name} ${device.name}`}{" "}
-            ({device.codename})
-          </Link>
-          {deviceRom.supportedCodenames?.length > 0 && (
-            <span className="text-slate-400">
-              {" "}
-              • Supported codenames: {deviceRom.supportedCodenames.join(", ")}
-            </span>
-          )}
-          {release.codenameStatus && (
-            <span
-              title={release.codenameNote ?? undefined}
-              className={`ml-2 inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium border ${
-                release.codenameStatus === "verified"
-                  ? "bg-emerald-500/15 text-emerald-300 border-emerald-500/30"
-                  : release.codenameStatus === "source_mapped"
-                  ? "bg-sky-500/15 text-sky-300 border-sky-500/30"
-                  : release.codenameStatus === "conflict"
-                  ? "bg-rose-500/15 text-rose-300 border-rose-500/30"
-                  : "bg-amber-500/15 text-amber-300 border-amber-500/30"
-              }`}
-            >
-              Codename: {release.codenameStatus}
-            </span>
-          )}
-          {(release.linkCheckedAt || release.lastVerifiedAt) && (
-            <span
-              className={`ml-2 inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium border ${
-                release.linkStatus === "dead"
-                  ? "bg-rose-500/15 text-rose-300 border-rose-500/30"
-                  : "bg-slate-800 text-slate-300 border-slate-700"
-              }`}
-            >
-              {(() => {
-                if (release.linkStatus === "dead") return "Link dead (2+ failed checks)";
-                const ts = release.linkCheckedAt ?? release.lastVerifiedAt;
-                const days = Math.max(0, Math.floor((Date.now() - new Date(ts!).getTime()) / 86400000));
-                return days === 0 ? "Verified today" : `Verified ${days} day${days === 1 ? "" : "s"} ago`;
-              })()}
-            </span>
-          )}
-        </p>
-
-        {isUnverified && (
-          <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-4 flex items-start gap-3 text-xs text-amber-200">
-            <ShieldAlert className="w-5 h-5 text-amber-400 shrink-0 mt-0.5" />
-            <div>
-              <strong>Safety &amp; Verification Notice:</strong> Always verify the original source announcement and SHA-256 checksum before flashing. Listing on ROMRadar does not guarantee build safety.
+        {/* Report a problem inline form (I.8) */}
+        {reportOpen && (
+          <form
+            onSubmit={submitReport}
+            className="rounded-xl border border-[var(--border)] bg-[var(--surface-muted)] p-4 space-y-3"
+          >
+            <div className="text-sm font-semibold text-[var(--text)]">
+              Report an issue with this build
             </div>
-          </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <select
+                value={reportReason}
+                onChange={(e) => setReportReason(e.target.value)}
+                aria-label="Report reason"
+                className="min-h-[44px] rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 text-sm text-[var(--text)]"
+              >
+                <option value="broken_download_link">Link broken</option>
+                <option value="wrong_device_codename">Wrong device</option>
+                <option value="other">Wrong info</option>
+              </select>
+              <input
+                type="text"
+                value={reportNote}
+                onChange={(e) => setReportNote(e.target.value)}
+                placeholder="Optional note (e.g. 404 on SourceForge)"
+                className="min-h-[44px] rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 text-sm text-[var(--text)]"
+              />
+            </div>
+            <div className="flex flex-wrap items-center gap-3">
+              <button
+                type="submit"
+                className="min-h-[44px] rounded-xl bg-[var(--accent)] px-4 text-sm font-semibold text-white cursor-pointer"
+              >
+                Submit report
+              </button>
+              {reportMsg && (
+                <span className="text-xs text-[var(--text-muted)]">
+                  {reportMsg}
+                </span>
+              )}
+            </div>
+          </form>
         )}
-      </div>
+      </section>
 
-      {/* Download & Metadata Grid */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <div className="lg:col-span-2 space-y-6">
-          {/* Downloads */}
-          <div className="rounded-2xl border border-slate-800 bg-[#121821] p-6 space-y-4">
-            <h2 className="text-lg font-bold text-white flex items-center gap-2">
-              <Download className="w-5 h-5 text-emerald-400" />
-              Original Download Links
-            </h2>
-            <p className="text-xs text-slate-400">
-              ROMRadar never mirrors or modifies ROM ZIPs. Links point directly to the maintainer&apos;s original host.
-            </p>
-            <div className="flex flex-wrap gap-3">
-              {release.downloadUrl ? (
-                <a
-                  href={release.downloadUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold text-sm transition"
-                >
-                  <Download className="w-4 h-4" />
-                  Download ROM
-                </a>
-              ) : (
-                <span className="text-sm text-slate-400">Download link unavailable</span>
-              )}
-              {release.recoveryUrl && (
-                <a
-                  href={release.recoveryUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-2 px-4 py-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-white text-sm font-medium transition"
-                >
-                  Recovery Link
-                  <ExternalLink className="w-3.5 h-3.5" />
-                </a>
-              )}
-            </div>
-            {release.sha256 && (
-              <div className="pt-2 flex items-center gap-2 flex-wrap text-xs">
-                <span className="text-slate-400">SHA-256:</span>
-                <code className="text-emerald-300 break-all bg-[#0b0f14] px-2 py-1 rounded border border-slate-800">
-                  {release.sha256}
-                </code>
-                <button
-                  onClick={copySha}
-                  className="px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 text-slate-200 flex items-center gap-1 cursor-pointer"
-                >
-                  {copiedSha ? <Check className="w-3 h-3 text-emerald-400" /> : <Copy className="w-3 h-3" />}
-                  {copiedSha ? "Copied" : "Copy"}
-                </button>
-              </div>
-            )}
+      {/* At a glance (I.1) */}
+      <section className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-5 sm:p-6 space-y-4">
+        <h2 className="text-base font-bold text-[var(--text)]">At a glance</h2>
+        <dl className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 text-sm">
+          <div>
+            <dt className="text-xs text-[var(--text-muted)]">ROM</dt>
+            <dd className="font-semibold text-[var(--text)] mt-0.5">
+              {romProject.name}
+            </dd>
           </div>
-
-          {/* Changelog & Install */}
-          <div className="rounded-2xl border border-slate-800 bg-[#121821] p-6 space-y-4">
-            <h2 className="text-lg font-bold text-white flex items-center gap-2">
-              <Terminal className="w-5 h-5 text-emerald-400" />
-              Changelog &amp; Installation Notes
-            </h2>
-            {release.changelog ? (
-              <ChangelogViewer text={release.changelog} />
-            ) : (
-              <p className="text-xs text-slate-400">No changelog provided in the original source.</p>
-            )}
-            {release.installNotes && (
-              <div>
-                <h3 className="text-xs font-semibold uppercase text-slate-400 mb-1">Installation Instructions</h3>
-                <pre className="whitespace-pre-wrap text-sm text-slate-200 font-sans bg-[#0b0f14] p-4 rounded-xl border border-slate-800">
-                  {release.installNotes}
-                </pre>
-              </div>
-            )}
-            {release.knownBugs && (
-              <div>
-                <h3 className="text-xs font-semibold uppercase text-amber-400 mb-1 flex items-center gap-1.5">
-                  <Bug className="w-3.5 h-3.5" /> Known Bugs
-                </h3>
-                <p className="text-sm text-slate-300 whitespace-pre-wrap">{release.knownBugs}</p>
-              </div>
-            )}
+          <div>
+            <dt className="text-xs text-[var(--text-muted)]">Device</dt>
+            <dd className="font-semibold text-[var(--text)] mt-0.5">
+              {device.name} ({device.codename})
+            </dd>
           </div>
-
-          {/* Screenshots Gallery */}
-          <ScreenshotGallery
-            screenshots={release.screenshots ?? []}
-            romName={romProject.name}
-          />
-
-          {/* Release History / Older Builds */}
-          {data.allBuilds && data.allBuilds.length > 1 && (
-            <div className="rounded-2xl border border-slate-800 bg-[#121821] p-6 space-y-4">
-              <h2 className="text-lg font-bold text-white flex items-center gap-2">
-                <Layers className="w-5 h-5 text-emerald-400" />
-                Release History &amp; Older Builds ({data.allBuilds.length})
-              </h2>
-              <div className="space-y-2 max-h-80 overflow-y-auto pr-1">
-                {data.allBuilds.map((b, idx) => (
-                  <div
-                    key={b.id}
-                    className={`flex items-center justify-between p-3 rounded-xl border text-xs ${
-                      b.id === release.id
-                        ? "bg-emerald-500/10 border-emerald-500/40"
-                        : "bg-[#0b0f14] border-slate-800"
-                    }`}
+          <div>
+            <dt className="text-xs text-[var(--text-muted)]">Android version</dt>
+            <dd className="font-semibold text-[var(--text)] mt-0.5">
+              {release.androidVersion ? `Android ${release.androidVersion}` : missingText}
+            </dd>
+          </div>
+          <div>
+            <dt className="text-xs text-[var(--text-muted)]">ROM version</dt>
+            <dd className="font-semibold text-[var(--text)] mt-0.5">
+              {release.romVersion || missingText}
+            </dd>
+          </div>
+          <div>
+            <dt className="text-xs text-[var(--text-muted)]">Build date</dt>
+            <dd className="font-semibold text-[var(--text)] mt-0.5">
+              {release.buildDate
+                ? `${formatDateAbs(release.buildDate)}${buildAgo ? ` (${buildAgo})` : ""}`
+                : missingText}
+            </dd>
+          </div>
+          <div>
+            <dt
+              className="text-xs text-[var(--text-muted)] underline decoration-dotted cursor-help"
+              title="Vanilla has no Google apps pre-installed; GApps includes Play Store and Google services."
+            >
+              Variant
+            </dt>
+            <dd className="font-semibold text-[var(--text)] mt-0.5 capitalize">
+              {release.variant && release.variant !== "unknown"
+                ? release.variant
+                : missingText}
+            </dd>
+          </div>
+          <div>
+            <dt className="text-xs text-[var(--text-muted)]">Support status</dt>
+            <dd className="font-semibold text-[var(--text)] mt-0.5 capitalize">
+              {deviceRom.officialStatus === "official" ? "Official" : "Unofficial"}
+            </dd>
+          </div>
+          <div>
+            <dt className="text-xs text-[var(--text-muted)]">Maintainer</dt>
+            <dd className="font-semibold text-[var(--text)] mt-0.5">
+              {maintainer?.name || missingText}
+            </dd>
+          </div>
+          <div>
+            <dt className="text-xs text-[var(--text-muted)]">File size</dt>
+            <dd className="font-semibold text-[var(--text)] mt-0.5">
+              {formatFileSize(release.fileSize)}
+            </dd>
+          </div>
+          <div className="sm:col-span-2 lg:col-span-3">
+            <dt className="text-xs text-[var(--text-muted)]">SHA256</dt>
+            <dd className="mt-1 flex flex-wrap items-center gap-2">
+              {release.sha256 ? (
+                <>
+                  <code className="rounded-lg border border-[var(--border)] bg-[var(--surface-muted)] px-2.5 py-1 text-xs font-mono text-[var(--text)] break-all">
+                    {release.sha256}
+                  </code>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      navigator.clipboard?.writeText(release.sha256 || "");
+                      setCopiedSha(true);
+                      setTimeout(() => setCopiedSha(false), 2000);
+                    }}
+                    className="min-h-[36px] inline-flex items-center gap-1 rounded-lg border border-[var(--border)] px-2.5 text-xs font-semibold text-[var(--text)] hover:border-[var(--accent)] cursor-pointer"
                   >
-                    <div className="flex items-center flex-wrap gap-2">
-                      <Link href={`/roms/${b.id}`} className="font-semibold text-white hover:text-emerald-400">
-                        {romProject.name} {b.romVersion ?? ""}
-                      </Link>
-                      {idx === 0 && (
-                        <span className="text-[10px] font-semibold uppercase px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">
-                          Latest
-                        </span>
-                      )}
-                      <span className="text-slate-400">
-                        Android {b.androidVersion ?? "?"} • {b.buildDate ?? "Date unknown"} • {b.variant}
-                      </span>
-                    </div>
-                    {b.downloadUrl && (
-                      <a
-                        href={b.downloadUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="text-emerald-400 hover:underline flex items-center gap-1"
-                      >
-                        ZIP <ExternalLink className="w-3 h-3" />
-                      </a>
+                    {copiedSha ? (
+                      <>
+                        <Check className="w-3.5 h-3.5 text-emerald-500" />
+                        Copied
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="w-3.5 h-3.5" />
+                        Copy
+                      </>
                     )}
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
+                  </button>
+                </>
+              ) : (
+                <span className="text-sm font-semibold text-[var(--text)]">
+                  {missingText}
+                </span>
+              )}
+            </dd>
+          </div>
+        </dl>
+      </section>
 
-          {/* Source References & Audit History */}
-          <div className="rounded-2xl border border-slate-800 bg-[#121821] p-6 space-y-4">
-            <h2 className="text-lg font-bold text-white flex items-center gap-2">
-              <History className="w-5 h-5 text-emerald-400" />
-              Original Sources &amp; Verification Log
-            </h2>
-            <div className="space-y-3 text-sm">
-              {data.sourceReferences.map((ref) => (
-                <div key={ref.id} className="p-3 rounded-xl bg-[#0b0f14] border border-slate-800 space-y-2">
-                  <div className="flex items-center justify-between">
-                    <div>
-                      <span className="font-medium text-white">{ref.sourceName}</span>
-                      <span className="ml-2 text-xs text-slate-500">({ref.sourceType})</span>
-                      {ref.isDeleted && (
-                        <span className="ml-2 text-xs text-rose-400">[Original post deleted]</span>
-                      )}
+      {/* Trust and verification (I.5) */}
+      <section className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-5 sm:p-6 space-y-3">
+        <h2 className="text-base font-bold text-[var(--text)]">
+          Trust and verification
+        </h2>
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-sm">
+          <div
+            className="rounded-xl border border-[var(--border)] bg-[var(--surface-muted)] p-3.5"
+            title="We check that the device codename appears in the download link, filename, or maintainer post."
+          >
+            <div className="flex items-center gap-2 font-semibold text-[var(--text)]">
+              <CheckCircle2 className="w-4 h-4 text-[var(--accent)]" />
+              Codename check
+            </div>
+            <p className="text-xs text-[var(--text-muted)] mt-1">
+              {release.codenameNote ||
+                `Codename ${device.codename} checked (${release.codenameStatus || "verified"}).`}
+            </p>
+          </div>
+          <div
+            className="rounded-xl border border-[var(--border)] bg-[var(--surface-muted)] p-3.5"
+            title="Links are checked automatically on a rotating schedule."
+          >
+            <div className="flex items-center gap-2 font-semibold text-[var(--text)]">
+              <CheckCircle2 className="w-4 h-4 text-[var(--accent)]" />
+              Link status
+            </div>
+            <p className="text-xs text-[var(--text-muted)] mt-1">
+              {release.linkStatus === "dead"
+                ? "Download link appears broken"
+                : checkedAgo
+                  ? `Download link verified ${checkedAgo}`
+                  : "Pending scheduled link check"}
+            </p>
+          </div>
+          <div
+            className="rounded-xl border border-[var(--border)] bg-[var(--surface-muted)] p-3.5"
+            title="Shows whether users have an open broken-link or mismatch report on this build."
+          >
+            <div className="flex items-center gap-2 font-semibold text-[var(--text)]">
+              {(data.openReportsCount ?? 0) > 0 ? (
+                <AlertTriangle className="w-4 h-4 text-amber-500" />
+              ) : (
+                <CheckCircle2 className="w-4 h-4 text-[var(--accent)]" />
+              )}
+              Community reports
+            </div>
+            <p className="text-xs text-[var(--text-muted)] mt-1">
+              {(data.openReportsCount ?? 0) > 0
+                ? "Reported broken (under review)"
+                : "No open reports"}
+            </p>
+          </div>
+        </div>
+      </section>
+
+      {/* Changelog */}
+      <section className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-5 sm:p-6 space-y-3">
+        <h2 className="text-base font-bold text-[var(--text)]">Changelog</h2>
+        <MarkdownChangelog
+          content={release.changelog}
+          sourceUrl={primaryRef?.postUrl || release.changelogUrl}
+        />
+      </section>
+
+      {/* Screenshots + Suggest screenshots (H.7, H.8) */}
+      <section className="space-y-3">
+        <ScreenshotGallery
+          screenshots={releaseScreenshots}
+          romName={romProject.name}
+          releaseId={release.id}
+          sourceUrl={release.screenshotSourceUrl || primaryRef?.postUrl}
+          isRomFallback={isRomFallback}
+        />
+        <div className="flex justify-end">
+          <button
+            type="button"
+            onClick={() => setSsOpen(!ssOpen)}
+            className="min-h-[44px] text-xs font-semibold text-[var(--accent-text)] hover:underline cursor-pointer"
+          >
+            {ssOpen ? "Close screenshot form" : "Suggest screenshots"}
+          </button>
+        </div>
+        {ssOpen && (
+          <form
+            onSubmit={submitScreenshots}
+            className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4 space-y-3"
+          >
+            <p className="text-xs text-[var(--text-muted)]">
+              Paste an HTTPS link to screenshots (telegra.ph, t.me, GitHub, Postimages, imgbb, or Google Drive). No file uploads.
+            </p>
+            <div className="flex flex-wrap gap-2">
+              <input
+                type="url"
+                required
+                value={ssUrl}
+                onChange={(e) => setSsUrl(e.target.value)}
+                placeholder="https://telegra.ph/..."
+                className="min-h-[44px] flex-1 min-w-[220px] rounded-xl border border-[var(--border)] bg-[var(--surface-muted)] px-3 text-sm text-[var(--text)]"
+              />
+              <button
+                type="submit"
+                className="min-h-[44px] rounded-xl bg-[var(--accent)] px-4 text-sm font-semibold text-white cursor-pointer"
+              >
+                Submit link
+              </button>
+            </div>
+            {ssMsg && <p className="text-xs text-[var(--text-muted)]">{ssMsg}</p>}
+          </form>
+        )}
+      </section>
+
+      {/* Before you flash (I.4) */}
+      <section className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-5 sm:p-6 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-base font-bold text-[var(--text)]">
+            Before you flash
+          </h2>
+          <div className="flex flex-wrap gap-3 text-xs">
+            <Link
+              href="/guides/unlock-bootloader"
+              className="text-[var(--accent-text)] hover:underline"
+            >
+              Unlock bootloader
+            </Link>
+            <Link
+              href="/guides/install-recovery"
+              className="text-[var(--accent-text)] hover:underline"
+            >
+              Install recovery
+            </Link>
+            <Link
+              href="/guides/flash-a-rom"
+              className="text-[var(--accent-text)] hover:underline"
+            >
+              Flash a ROM
+            </Link>
+            <Link
+              href="/guides/gapps"
+              className="text-[var(--accent-text)] hover:underline"
+            >
+              GApps guide
+            </Link>
+          </div>
+        </div>
+
+        <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 p-3.5 text-xs text-[var(--text)] flex items-start gap-2.5">
+          <ShieldAlert className="w-4 h-4 text-amber-500 shrink-0 mt-0.5" />
+          <span>
+            Flashing a custom ROM wipes your data and can brick your device if done incorrectly. Always back up your files first and follow the maintainer&apos;s instructions.
+          </span>
+        </div>
+
+        <dl className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm">
+          <div>
+            <dt
+              className="text-xs text-[var(--text-muted)] underline decoration-dotted cursor-help"
+              title="Base vendor/modem software version required before flashing this ROM."
+            >
+              Required firmware
+            </dt>
+            <dd className="mt-0.5 text-[var(--text)]">
+              {release.firmwareReq || preflashMissing}
+            </dd>
+          </div>
+          <div>
+            <dt
+              className="text-xs text-[var(--text-muted)] underline decoration-dotted cursor-help"
+              title="Whether Google Apps must be flashed separately after the ROM."
+            >
+              GApps requirement
+            </dt>
+            <dd className="mt-0.5 text-[var(--text)]">
+              {release.gappsReq || preflashMissing}
+            </dd>
+          </div>
+          <div>
+            <dt className="text-xs text-[var(--text-muted)]">Install notes</dt>
+            <dd className="mt-0.5 text-[var(--text)]">
+              {release.installNotes || preflashMissing}
+            </dd>
+          </div>
+          <div>
+            <dt className="text-xs text-[var(--text-muted)]">Known bugs</dt>
+            <dd className="mt-0.5 text-[var(--text)]">
+              {release.knownBugs || preflashMissing}
+            </dd>
+          </div>
+        </dl>
+      </section>
+
+      {/* Where this came from (I.3) */}
+      <section className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-5 sm:p-6 space-y-4">
+        <h2 className="text-base font-bold text-[var(--text)]">
+          Where this came from
+        </h2>
+        {sourceReferences.length === 0 ? (
+          <p className="text-sm text-[var(--text-muted)]">
+            No source reference recorded.
+          </p>
+        ) : (
+          <div className="space-y-3">
+            {primaryRef && (() => {
+              const { label, Icon } = sourceTypeLabel(primaryRef.sourceType);
+              return (
+                <div className="rounded-xl border border-[var(--border)] bg-[var(--surface-muted)] p-4 flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex items-start gap-3">
+                    <Icon className="w-5 h-5 text-[var(--accent)] shrink-0 mt-0.5" />
+                    <div className="text-sm">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-semibold text-[var(--text)]">
+                          {primaryRef.sourceName}
+                        </span>
+                        <span className="rounded-full border border-[var(--border)] px-2 py-0.5 text-[11px] text-[var(--text-muted)]">
+                          {label} · Primary
+                        </span>
+                      </div>
+                      <p className="text-xs text-[var(--text-muted)] mt-1">
+                        Posted: {formatDateAbs(primaryRef.fetchedAt)} · Last checked:{" "}
+                        {formatDateAbs(primaryRef.sourceLastCheckedAt)}
+                      </p>
                     </div>
-                    {ref.postUrl && (
-                      <a
-                        href={ref.postUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="text-emerald-400 text-xs hover:underline flex items-center gap-1"
-                      >
-                        View Original Post <ExternalLink className="w-3 h-3" />
-                      </a>
-                    )}
                   </div>
-                  {ref.rawText && (
-                    <details className="text-xs text-slate-400">
-                      <summary className="cursor-pointer hover:text-slate-200">
-                        Show original announcement text
-                      </summary>
-                      <pre className="mt-2 whitespace-pre-wrap font-sans text-slate-300 bg-[#121821] p-3 rounded-lg border border-slate-800">
-                        {ref.rawText}
-                      </pre>
-                    </details>
+                  {(primaryRef.postUrl || primaryRef.sourceUrl) && (
+                    <a
+                      href={primaryRef.postUrl || primaryRef.sourceUrl || "#"}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="min-h-[44px] inline-flex items-center text-xs font-semibold text-[var(--accent-text)] hover:underline"
+                    >
+                      View original post ↗
+                    </a>
                   )}
                 </div>
-              ))}
-            </div>
-            {data.history && data.history.length > 0 && (
-              <div className="pt-3 border-t border-slate-800 space-y-1.5">
-                <div className="text-xs font-semibold uppercase text-slate-400">Audit Events</div>
-                {data.history.map((h) => (
-                  <div key={h.id} className="text-xs text-slate-400 flex justify-between">
-                    <span>
-                      <code className="text-emerald-300">{h.changeType}</code> by {h.actor}
-                    </span>
-                    <span>{new Date(h.createdAt).toLocaleString()}</span>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-        </div>
+              );
+            })()}
 
-        {/* Sidebar */}
-        <div className="space-y-6">
-          <div className="rounded-2xl border border-slate-800 bg-[#121821] p-6 space-y-3 text-sm">
-            <h2 className="font-bold text-white flex items-center gap-2">
-              <Cpu className="w-4 h-4 text-emerald-400" />
-              Build Specifications
-            </h2>
-            <div className="space-y-2 text-xs">
-              <div className="flex justify-between"><span className="text-slate-400">Build Date</span><span>{release.buildDate ?? "Unknown"}</span></div>
-              <div className="flex justify-between"><span className="text-slate-400">Maintainer</span><span>{maintainer?.name ?? "Unknown"}</span></div>
-              <div className="flex justify-between"><span className="text-slate-400">Firmware</span><span className="text-right max-w-[160px]">{release.firmwareReq ?? "Check original source"}</span></div>
-              <div className="flex justify-between"><span className="text-slate-400">GApps</span><span className="text-right max-w-[160px]">{release.gappsReq ?? (release.variant === "gapps" ? "Included" : release.variant === "vanilla" ? "Not included (flash MindTheGapps if needed)" : "Check source")}</span></div>
-              <div className="flex justify-between"><span className="text-slate-400">Kernel</span><span className="text-right max-w-[160px]">{release.kernelInfo ?? "Unknown"}</span></div>
-              <div className="flex justify-between"><span className="text-slate-400">SELinux</span><span>{release.selinuxStatus ?? "Unknown"}</span></div>
-              <div className="flex justify-between">
-                <span className="text-slate-400">Confidence</span>
-                <span className="flex items-center gap-1 text-emerald-400">
-                  <CheckCircle2 className="w-3.5 h-3.5" />
-                  {release.confidenceScore}%
-                </span>
-              </div>
-              <div className="flex justify-between">
-                <span className="text-slate-400">Last Verified</span>
-                <span>{release.lastVerifiedAt ? new Date(release.lastVerifiedAt).toLocaleDateString() : "Unknown"}</span>
-              </div>
-            </div>
-          </div>
-
-          {/* Beginner Flashing Checklist */}
-          <div className="rounded-2xl border border-slate-800 bg-[#121821] p-6 space-y-2.5 text-xs text-slate-300">
-            <h2 className="font-bold text-white text-sm flex items-center gap-2">
-              <BookOpen className="w-4 h-4 text-emerald-400" />
-              Before You Flash (Checklist)
-            </h2>
-            {device.preflash && device.preflash.length > 0 ? (
+            {secondaryRefs.length > 0 && (
               <div className="space-y-2">
-                {device.preflash.map((step, idx) => (
-                  <label
-                    key={idx}
-                    className="flex items-start gap-2.5 text-slate-300 cursor-pointer"
-                  >
-                    <input
-                      type="checkbox"
-                      checked={Boolean(checkedSteps[idx])}
-                      onChange={(e) =>
-                        setCheckedSteps((prev) => ({
-                          ...prev,
-                          [idx]: e.target.checked,
-                        }))
-                      }
-                      className="mt-0.5 rounded border-slate-700 bg-[#0b0f14] text-emerald-500"
-                    />
-                    <span className={checkedSteps[idx] ? "line-through text-slate-500" : ""}>
-                      {step}
-                    </span>
-                  </label>
-                ))}
+                <div className="text-xs font-semibold text-[var(--text-muted)]">
+                  Also confirmed by
+                </div>
+                {secondaryRefs.map((ref) => {
+                  const { label, Icon } = sourceTypeLabel(ref.sourceType);
+                  return (
+                    <div
+                      key={ref.id}
+                      className="rounded-xl border border-[var(--border)] p-3 flex flex-wrap items-center justify-between gap-2 text-xs"
+                    >
+                      <div className="flex items-center gap-2">
+                        <Icon className="w-4 h-4 text-[var(--text-muted)]" />
+                        <span className="font-medium text-[var(--text)]">
+                          {ref.sourceName}
+                        </span>
+                        <span className="text-[var(--text-muted)]">({label})</span>
+                      </div>
+                      {(ref.postUrl || ref.sourceUrl) && (
+                        <a
+                          href={ref.postUrl || ref.sourceUrl || "#"}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="text-[var(--accent-text)] hover:underline"
+                        >
+                          View original post ↗
+                        </a>
+                      )}
+                    </div>
+                  );
+                })}
               </div>
-            ) : (
-              <p className="text-amber-300/90">
-                Unverified — follow the maintainer&apos;s instructions in the original announcement.
-              </p>
-            )}
-            <div className="pt-2 border-t border-slate-800 flex flex-wrap gap-2 text-[11px]">
-              <Link href="/guides/unlock-bootloader" className="text-[var(--accent-text)] hover:underline">Unlock Bootloader</Link>
-              <span>•</span>
-              <Link href="/guides/install-recovery" className="text-[var(--accent-text)] hover:underline">Recovery</Link>
-              <span>•</span>
-              <Link href="/guides/flash-a-rom" className="text-[var(--accent-text)] hover:underline">Flash a ROM</Link>
-              <span>•</span>
-              <Link href="/guides/gapps" className="text-[var(--accent-text)] hover:underline">GApps</Link>
-            </div>
-          </div>
-
-          {/* Report Broken Link */}
-          <div className="rounded-2xl border border-slate-800 bg-[#121821] p-6 space-y-3">
-            <h2 className="font-bold text-white text-sm flex items-center gap-2">
-              <Flag className="w-4 h-4 text-rose-400" />
-              Report Issue or Broken Link
-            </h2>
-            {reportSent ? (
-              <p className="text-xs text-emerald-400">Thank you! Your report was sent to the admin queue.</p>
-            ) : (
-              <form onSubmit={submitReport} className="space-y-3">
-                <select
-                  value={reportReason}
-                  onChange={(e) => setReportReason(e.target.value)}
-                  className="w-full px-3 py-2 rounded-xl bg-[#0b0f14] border border-slate-800 text-xs text-slate-200"
-                >
-                  <option value="broken_download_link">Broken Download Link</option>
-                  <option value="wrong_device_codename">Wrong Device Codename</option>
-                  <option value="fake_official_claim">Misleading Official Claim</option>
-                  <option value="malware_suspicion">Suspicious File / Link</option>
-                  <option value="other">Other</option>
-                </select>
-                <textarea
-                  value={reportNote}
-                  onChange={(e) => setReportNote(e.target.value)}
-                  placeholder="Optional details..."
-                  rows={2}
-                  className="w-full px-3 py-2 rounded-xl bg-[#0b0f14] border border-slate-800 text-xs text-white"
-                />
-                {reportError && <p className="text-xs text-rose-400">{reportError}</p>}
-                <button
-                  type="submit"
-                  className="w-full py-2 rounded-xl bg-rose-500/20 hover:bg-rose-500/30 border border-rose-500/30 text-rose-300 text-xs font-semibold transition cursor-pointer"
-                >
-                  Submit Report
-                </button>
-              </form>
             )}
           </div>
-        </div>
-      </div>
+        )}
+      </section>
 
-      {/* Retention Blocks */}
-      {((data.otherRomsForDevice?.length ?? 0) > 0 || (data.otherDevicesWithRom?.length ?? 0) > 0) && (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-6 pt-4">
+      {/* Release history table (I.7) */}
+      {data.allBuilds.length > 0 && (
+        <section className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-5 sm:p-6 space-y-3">
+          <h2 className="text-base font-bold text-[var(--text)]">
+            Release history
+          </h2>
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-sm">
+              <thead>
+                <tr className="border-b border-[var(--border)] text-xs text-[var(--text-muted)]">
+                  <th className="py-2 pr-4 font-semibold">Date</th>
+                  <th className="py-2 pr-4 font-semibold">ROM version</th>
+                  <th className="py-2 pr-4 font-semibold">What changed</th>
+                  <th className="py-2 font-semibold">Status</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[var(--border)]">
+                {data.allBuilds.map((b) => (
+                  <tr key={b.id}>
+                    <td className="py-2.5 pr-4 text-[var(--text-muted)] whitespace-nowrap">
+                      {formatDateAbs(b.buildDate)}
+                    </td>
+                    <td className="py-2.5 pr-4 font-medium text-[var(--text)]">
+                      {b.romVersion || "—"}
+                    </td>
+                    <td className="py-2.5 pr-4">
+                      <Link
+                        href={`/roms/${b.id}`}
+                        className="text-[var(--accent-text)] hover:underline"
+                      >
+                        {b.id === release.id ? "Current build" : "View build"}
+                      </Link>
+                    </td>
+                    <td className="py-2.5 text-xs text-[var(--text-muted)] capitalize">
+                      {b.verificationStatus === "verified" ||
+                      b.verificationStatus === "auto_published"
+                        ? "Published"
+                        : b.verificationStatus || "Published"}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
+
+      {/* Retention blocks */}
+      {((data.otherRomsForDevice?.length ?? 0) > 0 ||
+        (data.otherDevicesWithRom?.length ?? 0) > 0) && (
+        <section className="grid grid-cols-1 md:grid-cols-2 gap-4">
           {(data.otherRomsForDevice?.length ?? 0) > 0 && (
-            <section className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-5 space-y-3">
-              <h2 className="text-base font-bold text-[var(--text)]">
+            <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-5 space-y-3">
+              <h2 className="text-sm font-bold text-[var(--text)]">
                 Other ROMs for {device.name}
               </h2>
-              <div className="space-y-2">
+              <div className="flex flex-wrap gap-2">
                 {data.otherRomsForDevice!.map((r) => (
                   <Link
                     key={r.releaseId}
                     href={`/roms/${r.releaseId}`}
-                    className="min-h-[44px] flex items-center justify-between rounded-xl border border-[var(--border)] bg-[var(--surface-muted)] px-3.5 py-2 text-xs hover:border-[var(--accent)] transition-colors"
+                    className="rounded-xl border border-[var(--border)] bg-[var(--surface-muted)] px-3 py-2 text-xs font-medium text-[var(--text)] hover:border-[var(--accent)]"
                   >
-                    <span className="font-semibold text-[var(--text)]">
-                      {r.romName} {r.romVersion ?? ""}
-                    </span>
-                    <span className="text-[var(--text-muted)]">
-                      Android {r.androidVersion ?? "?"}
-                    </span>
+                    {r.romName} {r.romVersion || ""}
                   </Link>
                 ))}
               </div>
-            </section>
+            </div>
           )}
-
           {(data.otherDevicesWithRom?.length ?? 0) > 0 && (
-            <section className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-5 space-y-3">
-              <h2 className="text-base font-bold text-[var(--text)]">
+            <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-5 space-y-3">
+              <h2 className="text-sm font-bold text-[var(--text)]">
                 Other devices with {romProject.name}
               </h2>
-              <div className="space-y-2">
+              <div className="flex flex-wrap gap-2">
                 {data.otherDevicesWithRom!.map((d) => (
                   <Link
                     key={d.releaseId}
-                    href={`/devices/${d.codename}`}
-                    className="min-h-[44px] flex items-center justify-between rounded-xl border border-[var(--border)] bg-[var(--surface-muted)] px-3.5 py-2 text-xs hover:border-[var(--accent)] transition-colors"
+                    href={`/roms/${d.releaseId}`}
+                    className="rounded-xl border border-[var(--border)] bg-[var(--surface-muted)] px-3 py-2 text-xs font-medium text-[var(--text)] hover:border-[var(--accent)]"
                   >
-                    <span className="font-semibold text-[var(--text)]">
-                      {d.deviceName} ({d.codename})
-                    </span>
-                    <span className="text-[var(--accent-text)]">
-                      {d.romVersion ?? "Latest"} →
-                    </span>
+                    {d.deviceName} ({d.codename})
                   </Link>
                 ))}
               </div>
-            </section>
+            </div>
           )}
-        </div>
+        </section>
       )}
     </div>
   );

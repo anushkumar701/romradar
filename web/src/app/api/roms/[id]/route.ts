@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/db";
 import {
   brands,
+  brokenLinkReports,
   categories,
   deviceRoms,
   devices,
@@ -9,6 +10,7 @@ import {
   releaseHistory,
   releases,
   romProjectCategories,
+  romProjectMedia,
   romProjects,
   sourcePosts,
   sources,
@@ -51,7 +53,7 @@ export async function GET(
     return NextResponse.json({ error: "Release not found" }, { status: 404 });
   }
 
-  const [cats, olderBuilds, postRefs, history, otherRomsRows, otherDevicesRows] =
+  const [cats, olderBuilds, postRefs, history, otherRomsRows, otherDevicesRows, [openRepRow], romMediaRows] =
     await Promise.all([
     db
       .select({ name: categories.name, slug: categories.slug })
@@ -82,6 +84,7 @@ export async function GET(
         sourceName: sources.name,
         sourceType: sources.type,
         sourceUrl: sources.url,
+        sourceLastCheckedAt: sources.lastCheckedAt,
       })
       .from(sourcePosts)
       .innerJoin(sources, eq(sourcePosts.sourceId, sources.id))
@@ -129,6 +132,20 @@ export async function GET(
       )
       .orderBy(desc(releases.releaseDate))
       .limit(8),
+    db
+      .select({ count: sql<number>`count(*)::int` })
+      .from(brokenLinkReports)
+      .where(
+        and(
+          eq(brokenLinkReports.releaseId, releaseId),
+          eq(brokenLinkReports.status, "open")
+        )
+      ),
+    db
+      .select({ url: romProjectMedia.url })
+      .from(romProjectMedia)
+      .where(eq(romProjectMedia.romProjectId, row.romProject.id))
+      .orderBy(romProjectMedia.sortOrder),
   ]);
 
   return NextResponse.json({
@@ -137,6 +154,8 @@ export async function GET(
     allBuilds: olderBuilds,
     sourceReferences: postRefs,
     history,
+    openReportsCount: openRepRow?.count ?? 0,
+    romMedia: (romMediaRows ?? []).map((m) => m.url),
     otherRomsForDevice: (otherRomsRows ?? [])
       .filter((r) => r.releaseId !== releaseId)
       .slice(0, 6),
