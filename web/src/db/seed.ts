@@ -411,10 +411,10 @@ async function seed() {
       .onConflictDoNothing();
   }
 
-  // 5b. Verified official OTA & SourceForge sources for all other devices
+  // 5b. Verified official OTA, SourceForge & Telegram sources for all other devices
   const multiDeviceSources: Array<{
     codename: string;
-    type: "ota_json" | "sourceforge";
+    type: "ota_json" | "sourceforge" | "telegram_channel";
     name: string;
     url: string;
     externalId: string;
@@ -486,6 +486,24 @@ async function seed() {
     { codename: "dubai", type: "ota_json", name: "LineageOS Official API v2 (dubai)", url: "https://download.lineageos.org/api/v2/devices/dubai/builds", externalId: "lineageos-v2-dubai", reliabilityScore: 99 },
     { codename: "dubai", type: "ota_json", name: "crDroid Official OTA 15 (dubai)", url: "https://raw.githubusercontent.com/crdroidandroid/android_vendor_crDroidOTA/15.0/dubai.json", externalId: "crdroid-15-dubai", reliabilityScore: 98 },
     { codename: "dubai", type: "ota_json", name: "Evolution X Official OTA (dubai)", url: "https://raw.githubusercontent.com/Evolution-X/OTA/vic/builds/dubai.json", externalId: "evox-vic-dubai", reliabilityScore: 98 },
+
+    // Verified Telegram ROM Update Channels per device
+    { codename: "moonstone", type: "telegram_channel", name: "POCO X5 5G Updates (@PocoX5_Updates)", url: "https://t.me/PocoX5_Updates", externalId: "@PocoX5_Updates", reliabilityScore: 85 },
+    { codename: "marble", type: "telegram_channel", name: "POCO F5 / Redmi Note 12 Turbo Updates (@RedmiNote12TurboUpdates)", url: "https://t.me/RedmiNote12TurboUpdates", externalId: "@RedmiNote12TurboUpdates", reliabilityScore: 85 },
+    { codename: "sunstone", type: "telegram_channel", name: "Redmi Note 12 5G Updates (@sunstone_updates)", url: "https://t.me/sunstone_updates", externalId: "@sunstone_updates", reliabilityScore: 85 },
+    { codename: "spes", type: "telegram_channel", name: "Redmi Note 11 Updates (@RedmiNote11_Updates)", url: "https://t.me/RedmiNote11_Updates", externalId: "@RedmiNote11_Updates", reliabilityScore: 85 },
+    { codename: "spes", type: "telegram_channel", name: "SM6225 Builds (@spes_updates)", url: "https://t.me/spes_updates", externalId: "@spes_updates", reliabilityScore: 85 },
+    { codename: "fuxi", type: "telegram_channel", name: "Xiaomi 13 Updates (@Xiaomi13Updates)", url: "https://t.me/Xiaomi13Updates", externalId: "@Xiaomi13Updates", reliabilityScore: 85 },
+    { codename: "fuxi", type: "telegram_channel", name: "Xiaomi 13 Updates (@fuxiupdates)", url: "https://t.me/fuxiupdates", externalId: "@fuxiupdates", reliabilityScore: 85 },
+    { codename: "salami", type: "telegram_channel", name: "OnePlus 11 ROM Updates (@OnePlus11Updates)", url: "https://t.me/OnePlus11Updates", externalId: "@OnePlus11Updates", reliabilityScore: 85 },
+    { codename: "lemonadep", type: "telegram_channel", name: "OnePlus 9 Pro Updates (@OnePlus9ProUpdates)", url: "https://t.me/OnePlus9ProUpdates", externalId: "@OnePlus9ProUpdates", reliabilityScore: 85 },
+    { codename: "shiba", type: "telegram_channel", name: "Google Pixel 8 Updates (@GooglePixel8Updates)", url: "https://t.me/GooglePixel8Updates", externalId: "@GooglePixel8Updates", reliabilityScore: 85 },
+    { codename: "panther", type: "telegram_channel", name: "Google Pixel 7 Updates (@GooglePixel7Updates)", url: "https://t.me/GooglePixel7Updates", externalId: "@GooglePixel7Updates", reliabilityScore: 85 },
+    { codename: "a52sxq", type: "telegram_channel", name: "Galaxy A52s 5G Updates (@A52sUpdates)", url: "https://t.me/A52sUpdates", externalId: "@A52sUpdates", reliabilityScore: 85 },
+    { codename: "spacewar", type: "telegram_channel", name: "Nothing Phone (1) Updates (@NothingPhone1Updates)", url: "https://t.me/NothingPhone1Updates", externalId: "@NothingPhone1Updates", reliabilityScore: 85 },
+    { codename: "pong", type: "telegram_channel", name: "Nothing Phone (2) Updates (@NothingPhone2Updates)", url: "https://t.me/NothingPhone2Updates", externalId: "@NothingPhone2Updates", reliabilityScore: 85 },
+    { codename: "bitra", type: "telegram_channel", name: "Realme GT Neo 2 Updates (@RealmeGTNeo2_Updates)", url: "https://t.me/RealmeGTNeo2_Updates", externalId: "@RealmeGTNeo2_Updates", reliabilityScore: 85 },
+    { codename: "dubai", type: "telegram_channel", name: "Motorola Edge 30 Updates (@MotoEdge30Updates)", url: "https://t.me/MotoEdge30Updates", externalId: "@MotoEdge30Updates", reliabilityScore: 85 },
   ];
 
   for (const ms of multiDeviceSources) {
