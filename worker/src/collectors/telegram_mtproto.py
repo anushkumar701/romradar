@@ -162,6 +162,19 @@ def _expand_telethon_entities(text: str, entities) -> str:
     return utf16.decode("utf-16-le", errors="ignore")
 
 
+def collect_album_post_urls(messages: list, username: str | None) -> dict[int, list[str]]:
+    """Group Telegram messages sharing a grouped_id into ordered post URLs for album photo resolution."""
+    if not username:
+        return {}
+    by_group: dict[int, list[str]] = {}
+    for m in messages:
+        gid = getattr(m, "grouped_id", None)
+        has_photo = bool(getattr(m, "photo", None) or getattr(m, "media", None))
+        if gid and has_photo:
+            by_group.setdefault(gid, []).append(f"https://t.me/{username}/{m.id}")
+    return by_group
+
+
 async def collect_telegram_source(
     client: TelegramClient,
     source: dict,
@@ -177,10 +190,10 @@ async def collect_telegram_source(
         return [], []
 
     last_msg_id = int(source["last_message_id"]) if source.get("last_message_id") else 0
-    # If we haven't backfilled this channel's history yet, fetch up to 25 recent messages
+    # Backfill up to 100 recent messages for new/unpopulated channels
     needs_backfill = len(known_post_ids) < 20
     fetch_min_id = 0 if needs_backfill else last_msg_id
-    fetch_limit = max(settings.telegram_max_messages_per_source, 25) if needs_backfill else settings.telegram_max_messages_per_source
+    fetch_limit = max(settings.telegram_max_messages_per_source, 100) if needs_backfill else settings.telegram_max_messages_per_source
 
     posts: list[CollectedPost] = []
     deleted_ids: list[str] = []
@@ -189,12 +202,17 @@ async def collect_telegram_source(
         entity = await client.get_entity(target)
         username = getattr(entity, "username", None)
 
-        # 1. Fetch new (or backfill) messages
+        # 1. Fetch new (or backfill) messages and group albums
+        raw_msgs = []
         async for msg in client.iter_messages(
             entity,
             min_id=fetch_min_id,
             limit=fetch_limit,
         ):
+            raw_msgs.append(msg)
+
+        albums_by_gid = collect_album_post_urls(raw_msgs, username)
+        for msg in raw_msgs:
             text = _expand_telethon_entities(msg.message or "", getattr(msg, "entities", None))
             if not text.strip():
                 continue
@@ -203,6 +221,8 @@ async def collect_telegram_source(
                 if username
                 else source.get("url", "")
             )
+            gid = getattr(msg, "grouped_id", None)
+            album_urls = albums_by_gid.get(gid, []) if gid else ([] if not getattr(msg, "photo", None) else [post_url])
             posts.append(
                 CollectedPost(
                     source_id=source["id"],
@@ -213,7 +233,8 @@ async def collect_telegram_source(
                     edited_at=msg.edit_date.astimezone(timezone.utc) if msg.edit_date else None,
                     extra={
                         "has_media": bool(getattr(msg, "media", None)),
-                        "grouped_id": getattr(msg, "grouped_id", None),
+                        "grouped_id": gid,
+                        "album_post_urls": album_urls[:8],
                     },
                 )
             )

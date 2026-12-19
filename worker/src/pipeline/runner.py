@@ -233,6 +233,18 @@ async def process_pipeline():
                 screenshot_source_url = ss_src
         if not post.media_urls:
             post.media_urls = await fetch_linked_screenshots(post.raw_text)
+        album_urls = (post.extra or {}).get("album_post_urls") or []
+        if not post.media_urls and album_urls:
+            collected_album: list[str] = []
+            for aurl in album_urls[:8]:
+                for img in await resolve_screenshot_url(aurl):
+                    if img not in collected_album:
+                        collected_album.append(img)
+                if len(collected_album) >= 8:
+                    break
+            if collected_album:
+                post.media_urls = collected_album[:8]
+                screenshot_source_url = album_urls[0]
         if not post.media_urls and post.post_url and "t.me/" in post.post_url:
             resolved_tg = await resolve_screenshot_url(post.post_url)
             if resolved_tg:

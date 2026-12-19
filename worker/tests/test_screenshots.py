@@ -43,3 +43,20 @@ def test_screenshot_host_allowlist_blocks_ssrf():
     assert is_allowlisted_screenshot_host("http://telegra.ph/file/1.png") is False
     assert is_allowlisted_screenshot_host("https://169.254.169.254/latest/meta-data/") is False
     assert is_allowlisted_screenshot_host("https://localhost:3000/secret.png") is False
+
+
+def test_collect_album_post_urls_one_vs_eight_photos():
+    from types import SimpleNamespace
+    from src.collectors.telegram_mtproto import collect_album_post_urls
+
+    single = [SimpleNamespace(id=129, grouped_id=None, photo=object(), media=object())]
+    assert collect_album_post_urls(single, "frosty_builds_updates") == {}
+
+    album = [
+        SimpleNamespace(id=200 + i, grouped_id=999111, photo=object(), media=object())
+        for i in range(8)
+    ]
+    grouped = collect_album_post_urls(album, "frosty_builds_updates")
+    assert len(grouped[999111]) == 8
+    assert grouped[999111][0] == "https://t.me/frosty_builds_updates/200"
+    assert grouped[999111][-1] == "https://t.me/frosty_builds_updates/207"

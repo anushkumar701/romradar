@@ -104,6 +104,7 @@ export const devices = pgTable(
     imageUrl: text("image_url"),
     isActive: boolean("is_active").default(true).notNull(),
     lastCheckedAt: timestamp("last_checked_at"),
+    lastDiscoveryAt: timestamp("last_discovery_at"),
     createdAt: timestamp("created_at").defaultNow().notNull(),
   },
   (table) => [
@@ -296,6 +297,14 @@ export const sources = pgTable("sources", {
   lastMessageId: text("last_message_id"),
   consecutiveFailures: integer("consecutive_failures").default(0).notNull(),
   nextRetryAt: timestamp("next_retry_at"),
+  discoveredForDeviceId: integer("discovered_for_device_id").references(
+    () => devices.id,
+    { onDelete: "set null" }
+  ),
+  discoveryScore: integer("discovery_score"),
+  validatedAt: timestamp("validated_at"),
+  validationState: text("validation_state").default("active").notNull(),
+  rejectedUntil: timestamp("rejected_until"),
   metadata: jsonb("metadata").$type<Record<string, unknown>>().default({}).notNull(),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });
