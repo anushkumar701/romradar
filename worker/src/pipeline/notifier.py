@@ -10,9 +10,27 @@ logger = logging.getLogger(__name__)
 
 
 def dispatch_notifications(conn, release_id: int, device_id: int, rom_project_id: int, device_name: str, rom_name: str, rom_version: str | None, android_version: str | None):
-    """Sends Email (Resend) and Browser Web Push notifications to matching subscribers."""
+    """Sends Email (Resend), Browser Web Push, and optional Telegram channel alert."""
     base_url = (os.getenv("WEB_URL") or settings.site_url).rstrip("/")
     release_url = f"{base_url}/roms/{release_id}"
+
+    bot_token = os.getenv("ALERT_BOT_TOKEN") or ""
+    channel_id = os.getenv("TELEGRAM_ALERT_CHANNEL_ID") or os.getenv("ALERT_CHAT_ID") or ""
+    if bot_token and channel_id:
+        try:
+            msg = (
+                f"New ROM Release: {rom_name} {rom_version or ''}\n"
+                f"Device: {device_name}\n"
+                f"Android: {android_version or 'Unknown'}\n"
+                f"{release_url}"
+            )
+            httpx.post(
+                f"https://api.telegram.org/bot{bot_token}/sendMessage",
+                json={"chat_id": channel_id, "text": msg},
+                timeout=10.0,
+            )
+        except Exception as e:
+            logger.warning("Telegram release alert failed: %s", e)
 
     with conn.cursor() as cur:
         cur.execute(
