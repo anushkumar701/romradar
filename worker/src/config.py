@@ -31,5 +31,12 @@ class Settings(BaseSettings):
     # Execution
     dry_run: bool = False
 
+    # Cloudflare R2 (public screenshot cache)
+    r2_endpoint: str = ""
+    r2_access_key_id: str = ""
+    r2_secret_access_key: str = ""
+    r2_public_bucket: str = ""
+    r2_public_base_url: str = ""
+
 
 settings = Settings()
