@@ -128,10 +128,10 @@ export default async function CustomRomsPage() {
 
               <div className="pt-3 border-t border-[var(--border)] flex items-center justify-between gap-2 text-xs">
                 <Link
-                  href={`/roms?q=${encodeURIComponent(p.name)}`}
+                  href={`/custom-roms/${p.slug}`}
                   className="min-h-[44px] inline-flex items-center font-semibold text-[var(--accent-text)] hover:underline"
                 >
-                  View Builds →
+                  View ROM Page →
                 </Link>
                 {p.websiteUrl && (
                   <a

@@ -48,6 +48,8 @@ class ExtractedRelease(BaseModel):
     gapps_req: str | None = None
     install_notes: str | None = None
     changelog: str | None = None
+    changelog_source: Literal["ota", "telegram", "github_release", "none"] = "none"
+    file_size: int | None = None
     known_bugs: str | None = None
     kernel_info: str | None = None
     selinux_status: str | None = None

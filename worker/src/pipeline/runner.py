@@ -7,8 +7,7 @@ import uuid
 from src.ai.extractor import ExtractedRelease, extract_release_info
 from src.ai.prefilter import should_process_post
 from src.collectors.github_releases import collect_github_releases
-from src.collectors.grapheneos import collect_grapheneos
-from src.collectors.ota_json import collect_ota_json
+from src.collectors.ota import collect_ota_source
 from src.collectors.rss_web import collect_rss_or_web
 from src.collectors.telegram_mtproto import fetch_linked_screenshots, run_telegram_batch
 from src.config import settings
@@ -106,11 +105,9 @@ async def process_pipeline():
     collected_posts = []
 
     # PRIMARY: External sources first (OTA JSON -> GitHub -> SourceForge/XDA/Web)
+    ota_sources.sort(key=lambda s: str(s.get("last_checked_at") or ""))
     for src in ota_sources:
-        if "releases.grapheneos.org" in (src.get("url") or ""):
-            collected_posts.extend(await collect_grapheneos(src))
-        else:
-            collected_posts.extend(await collect_ota_json(src))
+        collected_posts.extend(await collect_ota_source(src))
 
     for src in gh_sources:
         collected_posts.extend(await collect_github_releases(src))
@@ -307,8 +304,9 @@ async def process_pipeline():
                             gapps_req, install_notes, changelog, known_bugs, kernel_info,
                             selinux_status, screenshots, confidence_score, verification_status, verification_notes,
                             codename_status, codename_note,
+                            changelog_source, file_size,
                             is_latest, last_verified_at
-                        ) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,false,NOW())
+                        ) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,false,NOW())
                         RETURNING id
                         """,
                         (
@@ -334,6 +332,8 @@ async def process_pipeline():
                             "; ".join(notes),
                             codename_status,
                             codename_note,
+                            extracted.changelog_source if extracted.changelog else "none",
+                            extracted.file_size,
                         ),
                     )
                     release_id = cur.fetchone()["id"]
@@ -376,6 +376,9 @@ async def process_pipeline():
                         post.edited_at,
                     ),
                 )
+
+                cur.execute("UPDATE devices SET last_checked_at = NOW() WHERE id = %s", (matched_dev["id"],))
+                cur.execute("UPDATE rom_projects SET last_checked_at = NOW() WHERE id = %s", (rom_id,))
 
             if ver_status == "auto_published" and not dup_id and matched_dev:
                 dispatch_notifications(

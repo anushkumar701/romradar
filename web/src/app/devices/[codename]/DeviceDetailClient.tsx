@@ -382,7 +382,10 @@ export default function DeviceDetailClient({
                       Changelog
                     </summary>
                     <div className="mt-3">
-                      <MarkdownChangelog content={latest.changelog} />
+                      <MarkdownChangelog
+                        content={latest.changelog}
+                        sourceUrl={latest.downloadUrl}
+                      />
                     </div>
                   </details>
                 )}
