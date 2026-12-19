@@ -51,7 +51,8 @@ async function seed() {
       brandId: brandMap["poco"],
       name: "POCO X5 5G",
       codename: "moonstone",
-      aliases: [],
+      aliases: ["stone"],
+      unifiedGroupId: "moonstone-stone-unified",
       soc: "Qualcomm Snapdragon 695 5G",
       displayInfo: '6.67" FHD+ 120Hz AMOLED',
     },
@@ -166,13 +167,15 @@ async function seed() {
     await db
       .insert(devices)
       .values({ ...d, isActive: true })
-      .onConflictDoNothing({ target: devices.codename });
+      .onConflictDoUpdate({
+        target: devices.codename,
+        set: { aliases: d.aliases, unifiedGroupId: d.unifiedGroupId ?? null },
+      });
   }
 
-  const [veux] = await db
-    .select()
-    .from(devices)
-    .where(eq(devices.codename, "veux"));
+  const allDevices = await db.select().from(devices);
+  const deviceMap = Object.fromEntries(allDevices.map((d) => [d.codename, d]));
+  const veux = deviceMap["veux"];
 
   // 3. ROM Categories
   const categoryData = [
@@ -406,6 +409,106 @@ async function seed() {
       .insert(sourceDevices)
       .values({ sourceId: src.id, deviceId: veux.id })
       .onConflictDoNothing();
+  }
+
+  // 5b. Verified official OTA & SourceForge sources for all other devices
+  const multiDeviceSources: Array<{
+    codename: string;
+    type: "ota_json" | "sourceforge";
+    name: string;
+    url: string;
+    externalId: string;
+    reliabilityScore: number;
+  }> = [
+    // POCO X5 5G (moonstone / stone)
+    { codename: "moonstone", type: "ota_json", name: "crDroid Official OTA 14 (stone/moonstone)", url: "https://raw.githubusercontent.com/crdroidandroid/android_vendor_crDroidOTA/14.0/stone.json", externalId: "crdroid-14-stone", reliabilityScore: 98 },
+    { codename: "moonstone", type: "ota_json", name: "crDroid Official OTA 15 (stone/moonstone)", url: "https://raw.githubusercontent.com/crdroidandroid/android_vendor_crDroidOTA/15.0/stone.json", externalId: "crdroid-15-stone", reliabilityScore: 98 },
+    { codename: "moonstone", type: "ota_json", name: "Evolution X Official OTA (stone/moonstone)", url: "https://raw.githubusercontent.com/Evolution-X/OTA/udc/builds/stone.json", externalId: "evox-udc-stone", reliabilityScore: 98 },
+    { codename: "moonstone", type: "sourceforge", name: "SourceForge — PixelOS (stone/moonstone)", url: "https://sourceforge.net/projects/pixelos-stone/rss", externalId: "pixelos-stone", reliabilityScore: 90 },
+
+    // POCO F5 (marble)
+    { codename: "marble", type: "ota_json", name: "LineageOS Official API v2 (marble)", url: "https://download.lineageos.org/api/v2/devices/marble/builds", externalId: "lineageos-v2-marble", reliabilityScore: 99 },
+    { codename: "marble", type: "ota_json", name: "crDroid Official OTA 15 (marble)", url: "https://raw.githubusercontent.com/crdroidandroid/android_vendor_crDroidOTA/15.0/marble.json", externalId: "crdroid-15-marble", reliabilityScore: 98 },
+    { codename: "marble", type: "ota_json", name: "Evolution X Official OTA (marble)", url: "https://raw.githubusercontent.com/Evolution-X/OTA/vic/builds/marble.json", externalId: "evox-vic-marble", reliabilityScore: 98 },
+
+    // Redmi Note 12 5G (sunstone)
+    { codename: "sunstone", type: "ota_json", name: "LineageOS Official API v2 (sunstone)", url: "https://download.lineageos.org/api/v2/devices/sunstone/builds", externalId: "lineageos-v2-sunstone", reliabilityScore: 99 },
+
+    // Redmi Note 11 (spes)
+    { codename: "spes", type: "ota_json", name: "crDroid Official OTA 14 (spes)", url: "https://raw.githubusercontent.com/crdroidandroid/android_vendor_crDroidOTA/14.0/spes.json", externalId: "crdroid-14-spes", reliabilityScore: 98 },
+    { codename: "spes", type: "ota_json", name: "crDroid Official OTA 15 (spes)", url: "https://raw.githubusercontent.com/crdroidandroid/android_vendor_crDroidOTA/15.0/spes.json", externalId: "crdroid-15-spes", reliabilityScore: 98 },
+    { codename: "spes", type: "ota_json", name: "Evolution X Official OTA (spes)", url: "https://raw.githubusercontent.com/Evolution-X/OTA/vic/builds/spes.json", externalId: "evox-vic-spes", reliabilityScore: 98 },
+
+    // Xiaomi 13 (fuxi)
+    { codename: "fuxi", type: "ota_json", name: "LineageOS Official API v2 (fuxi)", url: "https://download.lineageos.org/api/v2/devices/fuxi/builds", externalId: "lineageos-v2-fuxi", reliabilityScore: 99 },
+    { codename: "fuxi", type: "ota_json", name: "crDroid Official OTA 15 (fuxi)", url: "https://raw.githubusercontent.com/crdroidandroid/android_vendor_crDroidOTA/15.0/fuxi.json", externalId: "crdroid-15-fuxi", reliabilityScore: 98 },
+
+    // OnePlus 11 (salami)
+    { codename: "salami", type: "ota_json", name: "LineageOS Official API v2 (salami)", url: "https://download.lineageos.org/api/v2/devices/salami/builds", externalId: "lineageos-v2-salami", reliabilityScore: 99 },
+    { codename: "salami", type: "ota_json", name: "crDroid Official OTA 15 (salami)", url: "https://raw.githubusercontent.com/crdroidandroid/android_vendor_crDroidOTA/15.0/salami.json", externalId: "crdroid-15-salami", reliabilityScore: 98 },
+    { codename: "salami", type: "ota_json", name: "Evolution X Official OTA (salami)", url: "https://raw.githubusercontent.com/Evolution-X/OTA/udc/builds/salami.json", externalId: "evox-udc-salami", reliabilityScore: 98 },
+
+    // OnePlus 9 Pro (lemonadep)
+    { codename: "lemonadep", type: "ota_json", name: "LineageOS Official API v2 (lemonadep)", url: "https://download.lineageos.org/api/v2/devices/lemonadep/builds", externalId: "lineageos-v2-lemonadep", reliabilityScore: 99 },
+    { codename: "lemonadep", type: "ota_json", name: "crDroid Official OTA 15 (lemonadep)", url: "https://raw.githubusercontent.com/crdroidandroid/android_vendor_crDroidOTA/15.0/lemonadep.json", externalId: "crdroid-15-lemonadep", reliabilityScore: 98 },
+
+    // Google Pixel 8 (shiba)
+    { codename: "shiba", type: "ota_json", name: "LineageOS Official API v2 (shiba)", url: "https://download.lineageos.org/api/v2/devices/shiba/builds", externalId: "lineageos-v2-shiba", reliabilityScore: 99 },
+    { codename: "shiba", type: "ota_json", name: "crDroid Official OTA 15 (shiba)", url: "https://raw.githubusercontent.com/crdroidandroid/android_vendor_crDroidOTA/15.0/shiba.json", externalId: "crdroid-15-shiba", reliabilityScore: 98 },
+    { codename: "shiba", type: "ota_json", name: "Evolution X Official OTA (shiba)", url: "https://raw.githubusercontent.com/Evolution-X/OTA/vic/builds/shiba.json", externalId: "evox-vic-shiba", reliabilityScore: 98 },
+
+    // Google Pixel 7 (panther)
+    { codename: "panther", type: "ota_json", name: "LineageOS Official API v2 (panther)", url: "https://download.lineageos.org/api/v2/devices/panther/builds", externalId: "lineageos-v2-panther", reliabilityScore: 99 },
+    { codename: "panther", type: "ota_json", name: "crDroid Official OTA 15 (panther)", url: "https://raw.githubusercontent.com/crdroidandroid/android_vendor_crDroidOTA/15.0/panther.json", externalId: "crdroid-15-panther", reliabilityScore: 98 },
+    { codename: "panther", type: "ota_json", name: "Evolution X Official OTA (panther)", url: "https://raw.githubusercontent.com/Evolution-X/OTA/vic/builds/panther.json", externalId: "evox-vic-panther", reliabilityScore: 98 },
+
+    // Samsung Galaxy A52s 5G (a52sxq)
+    { codename: "a52sxq", type: "ota_json", name: "LineageOS Official API v2 (a52sxq)", url: "https://download.lineageos.org/api/v2/devices/a52sxq/builds", externalId: "lineageos-v2-a52sxq", reliabilityScore: 99 },
+    { codename: "a52sxq", type: "ota_json", name: "crDroid Official OTA 15 (a52sxq)", url: "https://raw.githubusercontent.com/crdroidandroid/android_vendor_crDroidOTA/15.0/a52sxq.json", externalId: "crdroid-15-a52sxq", reliabilityScore: 98 },
+
+    // Nothing Phone (1) (spacewar)
+    { codename: "spacewar", type: "sourceforge", name: "SourceForge — crDroid (spacewar)", url: "https://sourceforge.net/projects/crdroid/rss?path=/spacewar", externalId: "crdroid/spacewar", reliabilityScore: 95 },
+    { codename: "spacewar", type: "sourceforge", name: "SourceForge — DerpFest (spacewar)", url: "https://sourceforge.net/projects/derpfest/rss?path=/spacewar", externalId: "derpfest/spacewar", reliabilityScore: 90 },
+    { codename: "spacewar", type: "sourceforge", name: "SourceForge — VoltageOS (spacewar)", url: "https://sourceforge.net/projects/voltage-os/rss?path=/spacewar", externalId: "voltage-os/spacewar", reliabilityScore: 92 },
+    { codename: "spacewar", type: "sourceforge", name: "SourceForge — AlphaDroid (spacewar)", url: "https://sourceforge.net/projects/alphadroid-project/rss?path=/spacewar", externalId: "alphadroid-project/spacewar", reliabilityScore: 90 },
+
+    // Nothing Phone (2) (pong)
+    { codename: "pong", type: "sourceforge", name: "SourceForge — Evolution X (pong)", url: "https://sourceforge.net/projects/evolution-x/rss?path=/pong", externalId: "evolution-x/pong", reliabilityScore: 92 },
+    { codename: "pong", type: "sourceforge", name: "SourceForge — crDroid (pong)", url: "https://sourceforge.net/projects/crdroid/rss?path=/pong", externalId: "crdroid/pong", reliabilityScore: 95 },
+    { codename: "pong", type: "sourceforge", name: "SourceForge — DerpFest (pong)", url: "https://sourceforge.net/projects/derpfest/rss?path=/pong", externalId: "derpfest/pong", reliabilityScore: 90 },
+    { codename: "pong", type: "sourceforge", name: "SourceForge — Project Infinity-X (pong)", url: "https://sourceforge.net/projects/infinity-x/rss?path=/pong", externalId: "infinity-x/pong", reliabilityScore: 92 },
+
+    // Realme GT Neo 2 (bitra)
+    { codename: "bitra", type: "sourceforge", name: "SourceForge — DerpFest (bitra)", url: "https://sourceforge.net/projects/derpfest/rss?path=/bitra", externalId: "derpfest/bitra", reliabilityScore: 90 },
+    { codename: "bitra", type: "sourceforge", name: "SourceForge — AlphaDroid (bitra)", url: "https://sourceforge.net/projects/alphadroid-project/rss?path=/bitra", externalId: "alphadroid-project/bitra", reliabilityScore: 90 },
+
+    // Moto Edge 30 (dubai)
+    { codename: "dubai", type: "ota_json", name: "LineageOS Official API v2 (dubai)", url: "https://download.lineageos.org/api/v2/devices/dubai/builds", externalId: "lineageos-v2-dubai", reliabilityScore: 99 },
+    { codename: "dubai", type: "ota_json", name: "crDroid Official OTA 15 (dubai)", url: "https://raw.githubusercontent.com/crdroidandroid/android_vendor_crDroidOTA/15.0/dubai.json", externalId: "crdroid-15-dubai", reliabilityScore: 98 },
+    { codename: "dubai", type: "ota_json", name: "Evolution X Official OTA (dubai)", url: "https://raw.githubusercontent.com/Evolution-X/OTA/vic/builds/dubai.json", externalId: "evox-vic-dubai", reliabilityScore: 98 },
+  ];
+
+  for (const ms of multiDeviceSources) {
+    const dev = deviceMap[ms.codename];
+    if (!dev) continue;
+    await db
+      .insert(sources)
+      .values({
+        type: ms.type,
+        name: ms.name,
+        url: ms.url,
+        externalId: ms.externalId,
+        reliabilityScore: ms.reliabilityScore,
+        discoveryMethod: "manual",
+      })
+      .onConflictDoNothing({ target: sources.url });
+    const [src] = await db.select().from(sources).where(eq(sources.url, ms.url));
+    if (src) {
+      await db
+        .insert(sourceDevices)
+        .values({ sourceId: src.id, deviceId: dev.id })
+        .onConflictDoNothing();
+    }
   }
 
   // 6. Seed placeholder verified reference entry for LineageOS on veux (no fabricated checksums or fake zips)
