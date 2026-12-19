@@ -4,35 +4,87 @@ import { ExternalLink } from "lucide-react";
 
 interface ParsedSections {
   tags: string[];
+  meta: string[];
   summary: string[];
   notes: string[];
   credits: string[];
   links: { label: string; url: string }[];
 }
 
+const NOISE_EXACT = new Set([
+  ":",
+  "-",
+  "|",
+  "/",
+  "▪",
+  "▪️",
+  "•",
+  "️",
+  "home",
+  "about",
+  "blog",
+  "team",
+  "merch",
+  "menu",
+  "follow",
+  "by",
+  "or",
+  "and",
+  "link",
+  "source",
+  "device",
+]);
+
 function parseChangelogText(raw: string): ParsedSections {
-  const lines = raw
+  const rawLines = raw
+    .replace(/\uFE0F/g, "")
     .split(/\r?\n/)
     .map((l) => l.trim())
     .filter(Boolean);
 
+  // Merge split label lines like "Updated" + ":" + "12/12/'26"
+  const lines: string[] = [];
+  for (let i = 0; i < rawLines.length; i++) {
+    const cur = rawLines[i];
+    if (
+      /^(Updated|Released|Published|Build Date|Android|Maintainer|Notes|Credits)$/i.test(cur) &&
+      i + 1 < rawLines.length
+    ) {
+      let nextIdx = i + 1;
+      if (rawLines[nextIdx] === ":" && nextIdx + 1 < rawLines.length) {
+        nextIdx++;
+      }
+      if (rawLines[nextIdx] && rawLines[nextIdx] !== ":") {
+        lines.push(`${cur}: ${rawLines[nextIdx]}`);
+        i = nextIdx;
+        continue;
+      }
+    }
+    lines.push(cur);
+  }
+
   const tags: string[] = [];
+  const meta: string[] = [];
   const summary: string[] = [];
   const notes: string[] = [];
   const credits: string[] = [];
   const links: { label: string; url: string }[] = [];
   const seenUrls = new Set<string>();
+  const seenText = new Set<string>();
 
   let mode: "summary" | "notes" | "credits" = "summary";
 
   for (const line of lines) {
-    // Extract standalone hashtags
+    const lower = line.toLowerCase();
+    if (NOISE_EXACT.has(lower) || /^[▪▪️•\-–—:|/]+$/.test(line)) continue;
+
+    // Extract hashtags
     if (/^#[A-Za-z0-9_]+$/.test(line)) {
-      tags.push(line);
+      if (!tags.includes(line)) tags.push(line);
       continue;
     }
 
-    // Extract "Label (https://...)" patterns from Telegram links
+    // Extract "Label (https://...)" patterns
     const linkMatch = line.match(/^(.*?)\s*\((https?:\/\/[^\s)]+)\)$/);
     if (linkMatch) {
       const label = linkMatch[1].replace(/^[▪▪️•\-–—\s]+/, "").trim() || "Link";
@@ -52,51 +104,84 @@ function parseChangelogText(raw: string): ParsedSections {
           seenUrls.add(line);
           links.push({ label: parsed.hostname, url: line });
         } catch {
-          // Ignore malformed URLs safely
+          // ignore malformed URL
         }
       }
       continue;
     }
 
-    // Skip standalone bullet markers left over from Telegram formatting
-    if (/^[▪▪️•\-–—:]+$/.test(line)) continue;
+    // Clean SourceForge RSS boilerplate
+    if (lower.startsWith("link:") || lower.startsWith("url:")) continue;
+    if (lower.startsWith("title:")) {
+      const filePart = line.replace(/^title:\s*/i, "").split("/").pop()?.trim();
+      if (filePart && !seenText.has(filePart)) {
+        seenText.add(filePart);
+        meta.push(`Package: ${filePart}`);
+      }
+      continue;
+    }
+    if (lower.startsWith("published:")) {
+      const pub = line.replace(/^published:\s*/i, "").trim();
+      if (pub) meta.push(`Published: ${pub}`);
+      continue;
+    }
+    if (lower.startsWith("official website:")) {
+      meta.push(line);
+      continue;
+    }
 
-    const lower = line.toLowerCase();
+    if (/^(Updated|Released)\s*:/i.test(line)) {
+      meta.push(line);
+      continue;
+    }
+
     if (lower.startsWith("notes") || lower.startsWith("changelog")) {
       mode = "notes";
       const rest = line.replace(/^(notes|changelog)\s*:?\s*/i, "").trim();
-      if (rest) notes.push(rest);
+      if (rest && rest !== ":" && !seenText.has(rest)) {
+        seenText.add(rest);
+        notes.push(rest);
+      }
       continue;
     }
     if (lower.startsWith("credits")) {
       mode = "credits";
       const rest = line.replace(/^credits\s*:?\s*/i, "").trim();
-      if (rest) credits.push(rest);
+      if (rest && rest !== ":") credits.push(rest);
       continue;
     }
 
     const cleaned = line.replace(/^[▪▪️•\-*]+\s*/, "").trim();
-    if (!cleaned) continue;
+    if (!cleaned || NOISE_EXACT.has(cleaned.toLowerCase()) || seenText.has(cleaned)) continue;
+    seenText.add(cleaned);
 
     if (mode === "notes") notes.push(cleaned);
     else if (mode === "credits") credits.push(cleaned);
     else summary.push(cleaned);
   }
 
-  return { tags, summary, notes, credits, links };
+  return { tags, meta, summary, notes, credits, links };
 }
 
 export function ChangelogViewer({ text }: { text: string }) {
-  const { tags, summary, notes, credits, links } = parseChangelogText(text);
+  const { tags, meta, summary, notes, credits, links } = parseChangelogText(text);
 
   return (
     <div className="space-y-4 bg-[#0b0f14] p-4 sm:p-5 rounded-xl border border-slate-800 text-sm">
-      {tags.length > 0 && (
-        <div className="flex flex-wrap gap-1.5">
+      {(tags.length > 0 || meta.length > 0) && (
+        <div className="flex flex-wrap items-center gap-1.5">
+          {meta.map((m, i) => (
+            <span
+              key={`m-${i}`}
+              className="text-[11px] px-2.5 py-0.5 rounded-md bg-emerald-500/10 text-emerald-300 border border-emerald-500/20"
+            >
+              {m}
+            </span>
+          ))}
           {tags.map((t, i) => (
             <span
-              key={i}
-              className="text-[11px] px-2 py-0.5 rounded-md bg-slate-800/80 text-emerald-300 font-mono"
+              key={`t-${i}`}
+              className="text-[11px] px-2 py-0.5 rounded-md bg-slate-800/80 text-slate-300 font-mono"
             >
               {t}
             </span>
@@ -107,10 +192,10 @@ export function ChangelogViewer({ text }: { text: string }) {
       {summary.length > 0 && (
         <div className="space-y-1.5">
           <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-400">
-            Release Summary
+            Release Highlights
           </h4>
           <div className="space-y-1 text-slate-200">
-            {summary.map((line, i) => (
+            {summary.slice(0, 12).map((line, i) => (
               <p key={i} className="leading-relaxed">
                 {line}
               </p>
