@@ -17,6 +17,7 @@ export function ScreenshotGallery({
   isRomFallback?: boolean;
 }) {
   const [activeIndex, setActiveIndex] = useState<number | null>(null);
+  const [retriedUrls, setRetriedUrls] = useState<Record<string, boolean>>({});
   const [failedUrls, setFailedUrls] = useState<Record<string, boolean>>({});
   const [reported, setReported] = useState(false);
 
@@ -40,16 +41,26 @@ export function ScreenshotGallery({
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [activeIndex, screenshots.length]);
 
-  if (!visibleScreenshots || visibleScreenshots.length === 0) return null;
+  if (!screenshots || screenshots.length === 0) return null;
 
   function handleImageError(url: string) {
+    if (!retriedUrls[url]) {
+      setRetriedUrls((prev) => ({ ...prev, [url]: true }));
+      return;
+    }
     setFailedUrls((prev) => ({ ...prev, [url]: true }));
     if (releaseId && !reported) {
       setReported(true);
+      let host = "";
+      try {
+        host = new URL(url).hostname;
+      } catch {
+        host = "";
+      }
       fetch("/api/screenshots/report-error", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ releaseId }),
+        body: JSON.stringify({ releaseId, host }),
       }).catch(() => {});
     }
   }
@@ -80,26 +91,49 @@ export function ScreenshotGallery({
           </span>
         )}
       </div>
-      <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-        {visibleScreenshots.map((imgUrl, idx) => (
-          <button
-            key={imgUrl}
-            type="button"
-            onClick={() => setActiveIndex(idx)}
-            className="group overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--surface-muted)] hover:border-[var(--accent)] transition cursor-pointer text-left"
-          >
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src={imgUrl}
-              alt={`${romName} screenshot ${idx + 1}`}
-              loading="lazy"
-              referrerPolicy="no-referrer"
-              onError={() => handleImageError(imgUrl)}
-              className="w-full h-48 object-cover group-hover:scale-105 transition-transform duration-300"
-            />
-          </button>
-        ))}
-      </div>
+      {visibleScreenshots.length === 0 ? (
+        <div className="rounded-xl border border-[var(--border)] bg-[var(--surface-muted)] p-4 text-sm text-[var(--text-muted)]">
+          Screenshots could not be loaded.
+          {sourceUrl && (
+            <>
+              {" "}
+              <a
+                href={sourceUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-[var(--accent-text)] font-medium hover:underline"
+              >
+                View on source post ↗
+              </a>
+            </>
+          )}
+        </div>
+      ) : (
+        <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+          {visibleScreenshots.map((imgUrl, idx) => (
+            <button
+              key={`${imgUrl}-${retriedUrls[imgUrl] ? "retry" : "init"}`}
+              type="button"
+              onClick={() => setActiveIndex(idx)}
+              className="group overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--surface-muted)] hover:border-[var(--accent)] transition cursor-pointer text-left"
+            >
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={
+                  retriedUrls[imgUrl]
+                    ? `${imgUrl}${imgUrl.includes("?") ? "&" : "?"}_retry=1`
+                    : imgUrl
+                }
+                alt={`${romName} screenshot ${idx + 1}`}
+                loading="lazy"
+                referrerPolicy="no-referrer"
+                onError={() => handleImageError(imgUrl)}
+                className="w-full h-48 object-cover group-hover:scale-105 transition-transform duration-300"
+              />
+            </button>
+          ))}
+        </div>
+      )}
 
       {activeIndex !== null && (
         <div

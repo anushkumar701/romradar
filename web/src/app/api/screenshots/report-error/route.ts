@@ -7,6 +7,7 @@ import { checkRateLimit, getClientIp, hashIp } from "@/lib/security";
 
 const bodySchema = z.object({
   releaseId: z.coerce.number().int().positive(),
+  host: z.string().max(120).optional(),
 });
 
 export async function POST(req: NextRequest) {
@@ -46,7 +47,7 @@ export async function POST(req: NextRequest) {
       })
       .where(eq(releases.id, rel.id));
 
-    return NextResponse.json({ ok: true, failCount: nextCount });
+    return NextResponse.json({ ok: true, failCount: nextCount, host: parsed.data.host ?? null });
   } catch (err) {
     return NextResponse.json({ error: String(err) }, { status: 500 });
   }
