@@ -25,6 +25,14 @@ TRUSTED_OFFICIAL_DOMAINS = {
     "pixelos.net",
 }
 
+HEAD_RESTRICTED_ROM_HOSTS = {
+    "drive.google.com",
+    "pixeldrain.com",
+    "sourceforge.net",
+    "mega.nz",
+    "mediafire.com",
+}
+
 
 async def verify_download_url(url: str | None) -> tuple[bool, str]:
     """
@@ -54,8 +62,12 @@ async def verify_download_url(url: str | None) -> tuple[bool, str]:
                 )
                 if get_resp.status_code < 400:
                     return True, f"HTTP {get_resp.status_code} OK"
+            if any(host in domain for host in HEAD_RESTRICTED_ROM_HOSTS):
+                return True, f"Known ROM host ({domain}; HEAD returned {resp.status_code})"
             return False, f"HTTP {resp.status_code}"
     except Exception as e:
+        if any(host in domain for host in HEAD_RESTRICTED_ROM_HOSTS):
+            return True, f"Known ROM host ({domain}; HEAD timeout/blocked)"
         return False, f"Link check error: {e}"
 
 
