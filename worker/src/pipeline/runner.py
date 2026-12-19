@@ -9,6 +9,7 @@ from src.ai.prefilter import should_process_post
 from src.collectors.github_releases import collect_github_releases
 from src.collectors.ota import collect_ota_source
 from src.collectors.rss_web import collect_rss_or_web
+from src.collectors.screenshots import resolve_screenshot_url, resolve_screenshots_from_text
 from src.collectors.telegram_mtproto import fetch_linked_screenshots, run_telegram_batch
 from src.config import settings
 from src.db import (
@@ -218,10 +219,21 @@ async def process_pipeline():
             extracted, matched_dev, src["reliability_score"], link_ok, link_note, codename_status=codename_status
         )
 
+        screenshot_source_url: str | None = None
+        if not post.media_urls:
+            resolved_imgs, ss_src = await resolve_screenshots_from_text(post.raw_text)
+            if resolved_imgs:
+                post.media_urls = resolved_imgs
+                screenshot_source_url = ss_src
         if not post.media_urls:
             post.media_urls = await fetch_linked_screenshots(post.raw_text)
         if not post.media_urls and post.post_url and "t.me/" in post.post_url:
-            post.media_urls = await fetch_linked_screenshots(f"Screenshots ({post.post_url})")
+            resolved_tg = await resolve_screenshot_url(post.post_url)
+            if resolved_tg:
+                post.media_urls = resolved_tg
+                screenshot_source_url = post.post_url
+            else:
+                post.media_urls = await fetch_linked_screenshots(f"Screenshots ({post.post_url})")
 
         if settings.dry_run:
             logger.info("[DRY RUN] Extracted %s (%s) -> score=%d status=%s", extracted.rom_name, extracted.codenames, score, ver_status)
@@ -355,8 +367,9 @@ async def process_pipeline():
                             selinux_status, screenshots, confidence_score, verification_status, verification_notes,
                             codename_status, codename_note,
                             changelog_source, file_size,
+                            screenshot_source_url, screenshots_resolved_at,
                             is_latest, last_verified_at
-                        ) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,false,NOW())
+                        ) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,NOW(),false,NOW())
                         RETURNING id
                         """,
                         (
@@ -384,6 +397,7 @@ async def process_pipeline():
                             codename_note,
                             extracted.changelog_source if extracted.changelog else "none",
                             extracted.file_size,
+                            screenshot_source_url,
                         ),
                     )
                     release_id = cur.fetchone()["id"]
@@ -498,6 +512,63 @@ async def process_pipeline():
                             """,
                             (row["device_rom_id"],),
                         )
+                conn.commit()
+
+    # Self-repair screenshots older than 14 days (rotate up to 20 per run; clear only after 3 failures)
+    if not settings.dry_run:
+        with get_conn() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    SELECT id, screenshot_source_url, screenshot_fail_count
+                    FROM releases
+                    WHERE screenshot_source_url IS NOT NULL
+                      AND (screenshots_resolved_at IS NULL OR screenshots_resolved_at < NOW() - INTERVAL '14 days')
+                    ORDER BY screenshots_resolved_at ASC NULLS FIRST, id ASC
+                    LIMIT 20
+                    """
+                )
+                ss_rows = cur.fetchall()
+        for row in ss_rows:
+            if time.monotonic() > run_deadline:
+                break
+            imgs = await resolve_screenshot_url(row["screenshot_source_url"])
+            with get_conn() as conn:
+                with conn.cursor() as cur:
+                    if imgs:
+                        cur.execute(
+                            """
+                            UPDATE releases
+                            SET screenshots = %s,
+                                screenshots_resolved_at = NOW(),
+                                screenshot_fail_count = 0
+                            WHERE id = %s
+                            """,
+                            (json.dumps(imgs), row["id"]),
+                        )
+                    else:
+                        fails = int(row["screenshot_fail_count"] or 0) + 1
+                        if fails >= 3:
+                            cur.execute(
+                                """
+                                UPDATE releases
+                                SET screenshots = '[]'::jsonb,
+                                    screenshots_resolved_at = NOW(),
+                                    screenshot_fail_count = %s
+                                WHERE id = %s
+                                """,
+                                (fails, row["id"]),
+                            )
+                        else:
+                            cur.execute(
+                                """
+                                UPDATE releases
+                                SET screenshots_resolved_at = NOW(),
+                                    screenshot_fail_count = %s
+                                WHERE id = %s
+                                """,
+                                (fails, row["id"]),
+                            )
                 conn.commit()
 
     # Update source check timestamps, run cleanup job, and write heartbeat

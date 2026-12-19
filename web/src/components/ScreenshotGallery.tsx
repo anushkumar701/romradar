@@ -6,11 +6,21 @@ import { ChevronLeft, ChevronRight, X, ExternalLink, Image as ImageIcon } from "
 export function ScreenshotGallery({
   screenshots,
   romName,
+  releaseId,
+  sourceUrl,
+  isRomFallback,
 }: {
   screenshots: string[];
   romName: string;
+  releaseId?: number;
+  sourceUrl?: string | null;
+  isRomFallback?: boolean;
 }) {
   const [activeIndex, setActiveIndex] = useState<number | null>(null);
+  const [failedUrls, setFailedUrls] = useState<Record<string, boolean>>({});
+  const [reported, setReported] = useState(false);
+
+  const visibleScreenshots = (screenshots || []).filter((u) => !failedUrls[u]);
 
   useEffect(() => {
     if (activeIndex === null) return;
@@ -30,21 +40,53 @@ export function ScreenshotGallery({
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [activeIndex, screenshots.length]);
 
-  if (!screenshots || screenshots.length === 0) return null;
+  if (!visibleScreenshots || visibleScreenshots.length === 0) return null;
+
+  function handleImageError(url: string) {
+    setFailedUrls((prev) => ({ ...prev, [url]: true }));
+    if (releaseId && !reported) {
+      setReported(true);
+      fetch("/api/screenshots/report-error", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ releaseId }),
+      }).catch(() => {});
+    }
+  }
 
   return (
-    <div className="rounded-2xl border border-slate-800 bg-[#121821] p-6 space-y-4">
-      <h2 className="text-lg font-bold text-white flex items-center gap-2">
-        <ImageIcon className="w-5 h-5 text-emerald-400" />
-        Screenshots ({screenshots.length})
-      </h2>
+    <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-5 space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="text-base font-bold text-[var(--text)] flex items-center gap-2">
+          <ImageIcon className="w-5 h-5 text-[var(--accent)]" />
+          Screenshots ({visibleScreenshots.length})
+        </h2>
+        {isRomFallback ? (
+          <span className="text-xs text-[var(--text-muted)]">
+            ROM screenshots (UI may differ on your device)
+          </span>
+        ) : sourceUrl ? (
+          <a
+            href={sourceUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="text-xs text-[var(--accent-text)] hover:underline"
+          >
+            Screenshots from the maintainer&apos;s post ↗
+          </a>
+        ) : (
+          <span className="text-xs text-[var(--text-muted)]">
+            Screenshots from the maintainer&apos;s post
+          </span>
+        )}
+      </div>
       <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-        {screenshots.map((imgUrl, idx) => (
+        {visibleScreenshots.map((imgUrl, idx) => (
           <button
-            key={idx}
+            key={imgUrl}
             type="button"
             onClick={() => setActiveIndex(idx)}
-            className="group overflow-hidden rounded-xl border border-slate-800 bg-[#0b0f14] hover:border-emerald-500/40 transition cursor-pointer text-left"
+            className="group overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--surface-muted)] hover:border-[var(--accent)] transition cursor-pointer text-left"
           >
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img
@@ -52,6 +94,7 @@ export function ScreenshotGallery({
               alt={`${romName} screenshot ${idx + 1}`}
               loading="lazy"
               referrerPolicy="no-referrer"
+              onError={() => handleImageError(imgUrl)}
               className="w-full h-48 object-cover group-hover:scale-105 transition-transform duration-300"
             />
           </button>
