@@ -215,6 +215,8 @@ export const releases = pgTable(
       .default("pending_review")
       .notNull(),
     verificationNotes: text("verification_notes"),
+    codenameStatus: text("codename_status").default("unverified").notNull(),
+    codenameNote: text("codename_note"),
     isLatest: boolean("is_latest").default(true).notNull(),
     lastVerifiedAt: timestamp("last_verified_at"),
     createdAt: timestamp("created_at").defaultNow().notNull(),

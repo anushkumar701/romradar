@@ -30,6 +30,7 @@ from src.pipeline.deduplicator import compute_content_hash, is_duplicate_release
 from src.pipeline.discovery import discover_candidate_sources
 from src.pipeline.notifier import dispatch_notifications
 from src.pipeline.verifier import calculate_confidence_and_status, verify_download_url
+from src.pipeline.verify_codename import verify_codename
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
 logger = logging.getLogger(__name__)
@@ -175,8 +176,16 @@ async def process_pipeline():
             link_ok, link_note = await verify_download_url(dl_url)
             if dl_url:
                 verified_url_cache[dl_url] = (link_ok, link_note)
+        source_single_device = bool(src.get("type") in ("ota_json", "sourceforge") or len(extracted.codenames) == 1 and src.get("name", "").lower().find(matched_dev["codename"].lower() if matched_dev else "__none__") >= 0)
+        codename_status, codename_note = verify_codename(
+            matched_dev,
+            devices,
+            dl_url,
+            post.raw_text,
+            source_is_single_device=source_single_device,
+        )
         score, ver_status, notes = calculate_confidence_and_status(
-            extracted, matched_dev, src["reliability_score"], link_ok, link_note
+            extracted, matched_dev, src["reliability_score"], link_ok, link_note, codename_status=codename_status
         )
 
         if not post.media_urls:
@@ -194,8 +203,11 @@ async def process_pipeline():
                 if auto_dev:
                     matched_dev = auto_dev
                     devices.append(auto_dev)
+                    codename_status, codename_note = verify_codename(
+                        matched_dev, devices, dl_url, post.raw_text, source_is_single_device=False
+                    )
                     score, ver_status, notes = calculate_confidence_and_status(
-                        extracted, matched_dev, src["reliability_score"], link_ok, link_note
+                        extracted, matched_dev, src["reliability_score"], link_ok, link_note, codename_status=codename_status
                     )
 
             rom_id = ensure_rom_project(conn, extracted.rom_name or "Unknown ROM")
@@ -269,8 +281,9 @@ async def process_pipeline():
                             download_url, sha256, recovery_url, changelog_url, firmware_req,
                             gapps_req, install_notes, changelog, known_bugs, kernel_info,
                             selinux_status, screenshots, confidence_score, verification_status, verification_notes,
+                            codename_status, codename_note,
                             is_latest, last_verified_at
-                        ) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,false,NOW())
+                        ) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,false,NOW())
                         RETURNING id
                         """,
                         (
@@ -294,6 +307,8 @@ async def process_pipeline():
                             score,
                             ver_status,
                             "; ".join(notes),
+                            codename_status,
+                            codename_note,
                         ),
                     )
                     release_id = cur.fetchone()["id"]

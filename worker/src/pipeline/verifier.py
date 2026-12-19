@@ -77,12 +77,14 @@ def calculate_confidence_and_status(
     source_reliability: int,
     link_ok: bool,
     link_note: str,
+    codename_status: str = "verified",
 ) -> tuple[int, str, list[str]]:
     """
     Scores extracted ROM info (0-100) and decides publishing policy:
-    - >= 80 & device matched & link_ok -> auto_published
-    - 50..79 & device matched & link_ok -> auto_published (medium-confidence verified)
-    - < 50 or missing device/link -> pending_review
+    - Auto-publish requires score >= 60, matched_device, link_ok,
+      codename_status in ('verified', 'source_mapped'),
+      android_version, and (build_date or rom_version).
+    - Anything else -> pending_review.
     """
     score = 0
     notes: list[str] = []
@@ -124,8 +126,12 @@ def calculate_confidence_and_status(
     if extracted.announcement_type == "discontinued":
         return score, "pending_review", notes + ["Discontinued notice requires admin confirmation"]
 
-    if score >= 80 and matched_device and link_ok:
-        return score, "auto_published", notes
+    if codename_status not in ("verified", "source_mapped"):
+        return score, "pending_review", notes + [f"Codename status is {codename_status}"]
+
+    if not extracted.android_version or not (extracted.build_date or extracted.rom_version):
+        return score, "pending_review", notes + ["Missing android_version or build_date/rom_version"]
+
     if score >= 60 and matched_device and link_ok:
         return score, "auto_published", notes
 

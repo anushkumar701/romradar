@@ -41,6 +41,8 @@ interface ReleaseDetailData {
     screenshots: string[];
     confidenceScore: number;
     verificationStatus: string;
+    codenameStatus?: string;
+    codenameNote?: string | null;
     lastVerifiedAt: string | null;
   };
   deviceRom: {
@@ -204,6 +206,22 @@ export default function RomDetailPage({
             <span className="text-slate-400">
               {" "}
               • Supported codenames: {deviceRom.supportedCodenames.join(", ")}
+            </span>
+          )}
+          {release.codenameStatus && (
+            <span
+              title={release.codenameNote ?? undefined}
+              className={`ml-2 inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium border ${
+                release.codenameStatus === "verified"
+                  ? "bg-emerald-500/15 text-emerald-300 border-emerald-500/30"
+                  : release.codenameStatus === "source_mapped"
+                  ? "bg-sky-500/15 text-sky-300 border-sky-500/30"
+                  : release.codenameStatus === "conflict"
+                  ? "bg-rose-500/15 text-rose-300 border-rose-500/30"
+                  : "bg-amber-500/15 text-amber-300 border-amber-500/30"
+              }`}
+            >
+              Codename: {release.codenameStatus}
             </span>
           )}
         </p>

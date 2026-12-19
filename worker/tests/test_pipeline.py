@@ -3,6 +3,7 @@ from src.ai.prefilter import should_process_post
 from src.pipeline.deduplicator import compute_content_hash, is_duplicate_release
 from src.pipeline.discovery import discover_candidate_sources
 from src.pipeline.verifier import calculate_confidence_and_status
+from src.pipeline.verify_codename import verify_codename
 
 
 def test_prefilter_skips_casual_chat():
@@ -100,3 +101,63 @@ def test_structured_fallback_ignores_img_and_extracts_version():
     assert ext.rom_version == "10.7"
     assert ext.build_date == "2025-06-10"
     assert ext.official_status == "official"
+
+
+def test_verify_codename_stone_vs_moonstone_and_multidevice_unproven():
+    moonstone = {"id": 3, "codename": "moonstone", "aliases": ["stone"]}
+    marble = {"id": 4, "codename": "marble", "aliases": []}
+    sunstone = {"id": 5, "codename": "sunstone", "aliases": []}
+    all_devs = [moonstone, marble, sunstone]
+
+    # stone alias matches moonstone in URL
+    st, _ = verify_codename(
+        moonstone,
+        all_devs,
+        "https://sourceforge.net/projects/crdroid/files/stone/crDroid-15-stone.zip/download",
+        "crDroid 15 for stone",
+    )
+    assert st == "verified"
+
+    # stone in URL does NOT verify sunstone (conflict with moonstone alias)
+    st_sun, _ = verify_codename(
+        sunstone,
+        all_devs,
+        "https://sourceforge.net/projects/crdroid/files/stone/crDroid-15-stone.zip/download",
+        "crDroid 15 build",
+    )
+    assert st_sun == "conflict"
+
+    # Multi-device source with unproven codename -> unverified -> pending_review
+    st_unp, _ = verify_codename(
+        marble,
+        all_devs,
+        "https://sourceforge.net/projects/evolution-x/files/rom.zip",
+        "New Evolution X update is out!",
+        source_is_single_device=False,
+    )
+    assert st_unp == "unverified"
+
+    ext = ExtractedRelease(
+        is_rom_related=True,
+        announcement_type="new_release",
+        rom_name="Evolution X",
+        codenames=["marble"],
+        android_version="15",
+        rom_version="10.7",
+        download_url="https://sourceforge.net/projects/evolution-x/files/rom.zip",
+    )
+    _, pub_status, _ = calculate_confidence_and_status(ext, marble, 90, True, "HTTP 200 OK", codename_status=st_unp)
+    assert pub_status == "pending_review"
+
+    # Missing android_version -> pending_review even when codename is verified
+    ext_no_android = ExtractedRelease(
+        is_rom_related=True,
+        announcement_type="new_release",
+        rom_name="Evolution X",
+        codenames=["marble"],
+        android_version=None,
+        rom_version="10.7",
+        download_url="https://sourceforge.net/projects/evolution-x/files/marble/rom.zip",
+    )
+    _, pub_status2, _ = calculate_confidence_and_status(ext_no_android, marble, 90, True, "HTTP 200 OK", codename_status="verified")
+    assert pub_status2 == "pending_review"
