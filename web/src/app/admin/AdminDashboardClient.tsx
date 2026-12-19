@@ -10,6 +10,11 @@ interface OverviewData {
   pendingSubmissionsCount: number;
   lastSuccessAt: string | null;
   staleWarning: boolean;
+  totalDevicesCount?: number;
+  devicesSearchedCount?: number;
+  estimatedNights?: number;
+  queueNoTask24h?: boolean;
+  queueByKindState?: { kind: string; state: string; count: number }[];
 }
 
 interface OpenReport {
@@ -168,6 +173,18 @@ export default function AdminDashboardClient() {
             </strong>
           </div>
           <div>
+            <span className="text-[var(--text-muted)]">Devices searched: </span>
+            <strong className="text-[var(--text)]">
+              {overview?.devicesSearchedCount ?? 0}/{overview?.totalDevicesCount ?? 0}
+            </strong>
+          </div>
+          <div>
+            <span className="text-[var(--text-muted)]">Est. backlog: </span>
+            <strong className="text-[var(--text)]">
+              {overview?.estimatedNights ?? 0} nights
+            </strong>
+          </div>
+          <div>
             <span className="text-[var(--text-muted)]">Open reports: </span>
             <strong className="text-[var(--text)]">
               {overview?.openReportsCount ?? "—"}
@@ -180,6 +197,18 @@ export default function AdminDashboardClient() {
             </strong>
           </div>
         </div>
+        {overview?.queueByKindState && overview.queueByKindState.length > 0 && (
+          <div className="w-full flex flex-wrap gap-2 pt-2 border-t border-[var(--border)] text-xs text-[var(--text-muted)]">
+            {overview.queueByKindState.map((q) => (
+              <span
+                key={`${q.kind}-${q.state}`}
+                className="rounded-full border border-[var(--border)] bg-[var(--surface-muted)] px-2.5 py-0.5"
+              >
+                {q.kind} ({q.state}): {q.count}
+              </span>
+            ))}
+          </div>
+        )}
       </div>
 
       {/* Tabs */}

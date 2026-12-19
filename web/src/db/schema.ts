@@ -505,3 +505,27 @@ export const sourcePostsRelations = relations(sourcePosts, ({ one }) => ({
     references: [releases.id],
   }),
 }));
+
+export const workItems = pgTable(
+  "work_items",
+  {
+    id: serial("id").primaryKey(),
+    kind: text("kind").notNull(),
+    targetType: text("target_type").notNull(),
+    targetId: integer("target_id").notNull(),
+    priority: integer("priority").default(0).notNull(),
+    state: text("state").default("pending").notNull(),
+    attempts: integer("attempts").default(0).notNull(),
+    nextRunAt: timestamp("next_run_at").defaultNow().notNull(),
+    claimedBy: text("claimed_by"),
+    leaseExpiresAt: timestamp("lease_expires_at"),
+    durationMs: integer("duration_ms"),
+    lastResult: jsonb("last_result").$type<Record<string, unknown>>().default({}).notNull(),
+    lastError: text("last_error"),
+    createdAt: timestamp("created_at").defaultNow().notNull(),
+    updatedAt: timestamp("updated_at").defaultNow().notNull(),
+  },
+  (table) => [
+    index("work_items_sched_idx").on(table.state, table.nextRunAt, table.priority),
+  ]
+);
