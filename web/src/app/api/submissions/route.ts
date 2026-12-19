@@ -14,6 +14,7 @@ import {
 const TRUSTED_SUBMISSION_DOMAINS = [
   "t.me",
   "github.com",
+  "gitlab.com",
   "sourceforge.net",
   "lineageos.org",
   "crdroid.net",
@@ -22,6 +23,9 @@ const TRUSTED_SUBMISSION_DOMAINS = [
   "xdaforums.com",
   "drive.google.com",
   "pixeldrain.com",
+  "mediafire.com",
+  "androidfilehost.com",
+  "telegra.ph",
 ];
 
 const SHORTENER_DOMAINS = [
@@ -79,6 +83,12 @@ export async function POST(req: NextRequest) {
 
     const codename = parsed.data.deviceCodename.toLowerCase();
     const parsedUrl = new URL(parsed.data.url);
+    if (parsedUrl.protocol !== "https:") {
+      return NextResponse.json(
+        { error: "Only HTTPS URLs are accepted" },
+        { status: 400 }
+      );
+    }
     const domain = parsedUrl.hostname.toLowerCase();
     const isShortener = SHORTENER_DOMAINS.some(
       (s) => domain === s || domain.endsWith(`.${s}`)
