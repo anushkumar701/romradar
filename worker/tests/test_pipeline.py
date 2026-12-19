@@ -244,3 +244,21 @@ def test_grapheneos_adapter_fixture():
     assert sr["build_date"] == "2026-12-16"
     assert sr["download_url"] == "https://grapheneos.org/install/web"
     assert sr["official_status"] == "official"
+
+
+def test_extract_codenames_from_url_paths():
+    from src.collectors.rss_web import extract_codenames_from_url
+
+    known = ["veux", "peux", "bitra", "pong", "spacewar"]
+    assert extract_codenames_from_url(
+        "https://sourceforge.net/projects/derpfest/files/bitra/DerpFest-14-bitra.zip/download",
+        known,
+    ) == ["bitra"]
+    assert extract_codenames_from_url(
+        "https://sourceforge.net/projects/infinity-x/files/Pong/15/Project_Infinity-X-2.8-Pong.zip/download",
+        known,
+    ) == ["pong"]
+    assert extract_codenames_from_url(
+        "https://sourceforge.net/projects/spidey/files/lunaris/veux/13-12-2026/Lunaris-AOSP-veux.zip/download",
+        known,
+    ) == ["veux"]

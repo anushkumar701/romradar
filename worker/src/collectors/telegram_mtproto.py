@@ -211,6 +211,10 @@ async def collect_telegram_source(
                     raw_text=text,
                     fetched_at=msg.date.astimezone(timezone.utc) if msg.date else None,
                     edited_at=msg.edit_date.astimezone(timezone.utc) if msg.edit_date else None,
+                    extra={
+                        "has_media": bool(getattr(msg, "media", None)),
+                        "grouped_id": getattr(msg, "grouped_id", None),
+                    },
                 )
             )
 

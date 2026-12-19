@@ -199,8 +199,14 @@ async def process_pipeline():
         if not extracted or not extracted.is_rom_related:
             continue
 
-        matched_dev = match_device(extracted.codenames, devices)
         dl_url = extracted.download_url
+        if dl_url:
+            from src.collectors.rss_web import extract_codenames_from_url
+            known_codes = [c for d in devices for c in [d["codename"], *(d.get("aliases") or [])] if c]
+            url_codes = extract_codenames_from_url(dl_url, known_codes)
+            if url_codes:
+                extracted.codenames = url_codes
+        matched_dev = match_device(extracted.codenames, devices)
         if dl_url and dl_url in verified_url_cache:
             link_ok, link_note = verified_url_cache[dl_url]
         else:
@@ -311,15 +317,28 @@ async def process_pipeline():
                 release_id = dup_id
                 with conn.cursor() as cur:
                     if post.media_urls:
-                        cur.execute(
-                            """
-                            UPDATE releases
-                            SET screenshots = %s
-                            WHERE id = %s
-                              AND COALESCE(jsonb_array_length(screenshots), 0) = 0
-                            """,
-                            (json.dumps(post.media_urls), release_id),
-                        )
+                        if screenshot_source_url:
+                            cur.execute(
+                                """
+                                UPDATE releases
+                                SET screenshots = %s,
+                                    screenshot_source_url = %s,
+                                    screenshots_resolved_at = NOW()
+                                WHERE id = %s
+                                  AND (COALESCE(jsonb_array_length(screenshots), 0) = 0 OR screenshot_source_url IS NULL)
+                                """,
+                                (json.dumps(post.media_urls), screenshot_source_url, release_id),
+                            )
+                        else:
+                            cur.execute(
+                                """
+                                UPDATE releases
+                                SET screenshots = %s
+                                WHERE id = %s
+                                  AND COALESCE(jsonb_array_length(screenshots), 0) = 0
+                                """,
+                                (json.dumps(post.media_urls), release_id),
+                            )
                     cur.execute(
                         """
                         SELECT r.verification_status,

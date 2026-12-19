@@ -1,5 +1,6 @@
 import hashlib
 import logging
+import re
 from urllib.parse import urljoin
 import feedparser
 import httpx
@@ -7,6 +8,29 @@ from bs4 import BeautifulSoup
 from src.collectors.base import CollectedPost
 
 logger = logging.getLogger(__name__)
+
+
+def extract_codenames_from_url(url: str, known_codenames: list[str] | None = None) -> list[str]:
+    """Extract lowercase device codenames from URL path/filename using token boundaries."""
+    if not url:
+        return []
+    low = url.lower()
+    if known_codenames:
+        found: list[str] = []
+        for code in known_codenames:
+            c = code.lower().strip()
+            if not c:
+                continue
+            if re.search(rf"(?<![a-z0-9]){re.escape(c)}(?![a-z0-9])", low):
+                if c not in found:
+                    found.append(c)
+        return found
+    m_sf = re.search(r"/files/([a-z0-9_]+)/", low)
+    if m_sf:
+        seg = m_sf.group(1)
+        if seg not in ("13", "14", "15", "16", "17", "gapps", "vanilla", "official"):
+            return [seg]
+    return []
 
 
 async def collect_rss_or_web(source: dict) -> list[CollectedPost]:
@@ -39,12 +63,14 @@ async def collect_rss_or_web(source: dict) -> list[CollectedPost]:
                     f"Published: {entry.get('published', '')}\n\n"
                     f"{summary}"
                 )
+                link_url = entry.get("link") or url
                 posts.append(
                     CollectedPost(
                         source_id=source["id"],
                         external_post_id=str(entry_id)[:200],
-                        post_url=entry.get("link") or url,
+                        post_url=link_url,
                         raw_text=raw_text,
+                        extra={"url_codenames": extract_codenames_from_url(link_url)},
                     )
                 )
             return posts
