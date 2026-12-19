@@ -504,6 +504,16 @@ async function seed() {
     { codename: "pong", type: "telegram_channel", name: "Nothing Phone (2) Updates (@NothingPhone2Updates)", url: "https://t.me/NothingPhone2Updates", externalId: "@NothingPhone2Updates", reliabilityScore: 85 },
     { codename: "bitra", type: "telegram_channel", name: "Realme GT Neo 2 Updates (@RealmeGTNeo2_Updates)", url: "https://t.me/RealmeGTNeo2_Updates", externalId: "@RealmeGTNeo2_Updates", reliabilityScore: 85 },
     { codename: "dubai", type: "telegram_channel", name: "Motorola Edge 30 Updates (@MotoEdge30Updates)", url: "https://t.me/MotoEdge30Updates", externalId: "@MotoEdge30Updates", reliabilityScore: 85 },
+
+    // Official Custom ROM Telegram Channels (multi-device)
+    { codename: "veux", type: "telegram_channel", name: "Evolution X (Official)", url: "https://t.me/EvolutionXOfficial", externalId: "@EvolutionXOfficial", reliabilityScore: 92 },
+    { codename: "veux", type: "telegram_channel", name: "Evolution X - Updates", url: "https://t.me/EvolutionXUpdates", externalId: "@EvolutionXUpdates", reliabilityScore: 92 },
+    { codename: "veux", type: "telegram_channel", name: "DerpFest Updates", url: "https://t.me/DerpFestUpdates", externalId: "@DerpFestUpdates", reliabilityScore: 90 },
+    { codename: "veux", type: "telegram_channel", name: "AlphaDroid Updates", url: "https://t.me/AlphaDroidUpdates", externalId: "@AlphaDroidUpdates", reliabilityScore: 90 },
+    { codename: "veux", type: "telegram_channel", name: "Project Matrixx Official", url: "https://t.me/ProjectMatrixx", externalId: "@ProjectMatrixx", reliabilityScore: 90 },
+    { codename: "veux", type: "telegram_channel", name: "CherishOS Official", url: "https://t.me/CherishOS", externalId: "@CherishOS", reliabilityScore: 90 },
+    { codename: "veux", type: "telegram_channel", name: "Lunaris AOSP", url: "https://t.me/LunarisAOSP", externalId: "@LunarisAOSP", reliabilityScore: 88 },
+    { codename: "veux", type: "telegram_channel", name: "crDroid Android Official", url: "https://t.me/crDroidAndroid", externalId: "@crDroidAndroid", reliabilityScore: 95 },
   ];
 
   for (const ms of multiDeviceSources) {
