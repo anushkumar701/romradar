@@ -23,13 +23,16 @@ export default function DeviceDetailPage({
   const { codename } = use(params);
   const [deviceMeta, setDeviceMeta] = useState<DeviceMeta | null>(null);
   const [releases, setReleases] = useState<RomCardItem[]>([]);
+  const [unavailableRoms, setUnavailableRoms] = useState<
+    { id: number; name: string; slug: string; reason: string }[]
+  >([]);
   const [loading, setLoading] = useState(true);
   const [androidFilter, setAndroidFilter] = useState("");
   const [officialFilter, setOfficialFilter] = useState("");
   const [showHistory, setShowHistory] = useState(false);
 
   useEffect(() => {
-    fetch(`/api/devices?q=${encodeURIComponent(codename)}`)
+    fetch(`/api/devices?q=${encodeURIComponent(codename)}&includeUnavailable=true`)
       .then((r) => r.json())
       .then((d) => {
         const match = (d.devices ?? []).find(
@@ -38,6 +41,7 @@ export default function DeviceDetailPage({
             (x.aliases ?? []).some((a) => a.toLowerCase() === codename.toLowerCase())
         );
         if (match) setDeviceMeta(match);
+        setUnavailableRoms(d.unavailableRoms ?? []);
       })
       .catch(() => {});
   }, [codename]);
@@ -191,6 +195,25 @@ export default function DeviceDetailPage({
             <RomCard key={item.releaseId} item={item} />
           ))}
         </div>
+      )}
+
+      {unavailableRoms.length > 0 && (
+        <details className="rounded-2xl border border-slate-800 bg-[#121821] p-4 text-xs text-slate-300">
+          <summary className="cursor-pointer font-semibold text-slate-200 select-none">
+            Not available for this device ({unavailableRoms.length})
+          </summary>
+          <div className="mt-3 space-y-2">
+            {unavailableRoms.map((r) => (
+              <div
+                key={r.id}
+                className="flex items-center justify-between rounded-lg bg-[#0b0f14] px-3 py-2 border border-slate-800/80"
+              >
+                <span className="font-medium text-white">{r.name}</span>
+                <span className="text-slate-400">{r.reason}</span>
+              </div>
+            ))}
+          </div>
+        </details>
       )}
     </div>
   );

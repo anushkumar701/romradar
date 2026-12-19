@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/db";
-import { brands, devices, deviceRoms } from "@/db/schema";
-import { eq, ilike, or, sql } from "drizzle-orm";
+import { brands, devices, deviceRoms, romProjects } from "@/db/schema";
+import { eq, ilike, isNotNull, or, sql } from "drizzle-orm";
 
 export async function GET(req: NextRequest) {
   const { searchParams } = new URL(req.url);
@@ -42,5 +42,40 @@ export async function GET(req: NextRequest) {
 
   const allBrands = await db.select().from(brands);
 
-  return NextResponse.json({ devices: rows, brands: allBrands });
+  let unavailableRoms: Array<{
+    id: number;
+    name: string;
+    slug: string;
+    reason: string;
+  }> = [];
+  if (searchParams.get("includeUnavailable") === "true" && rows.length > 0) {
+    const targetBrand = rows[0].brandName;
+    const limited = await db
+      .select({
+        id: romProjects.id,
+        name: romProjects.name,
+        slug: romProjects.slug,
+        supportedBrandsOnly: romProjects.supportedBrandsOnly,
+      })
+      .from(romProjects)
+      .where(isNotNull(romProjects.supportedBrandsOnly));
+
+    unavailableRoms = limited
+      .filter(
+        (r) =>
+          Array.isArray(r.supportedBrandsOnly) &&
+          r.supportedBrandsOnly.length > 0 &&
+          !r.supportedBrandsOnly.some(
+            (b) => b.toLowerCase() === targetBrand.toLowerCase()
+          )
+      )
+      .map((r) => ({
+        id: r.id,
+        name: r.name,
+        slug: r.slug,
+        reason: `${(r.supportedBrandsOnly ?? []).join(" / ")} devices only`,
+      }));
+  }
+
+  return NextResponse.json({ devices: rows, brands: allBrands, unavailableRoms });
 }
