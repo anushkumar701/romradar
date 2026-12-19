@@ -1,5 +1,6 @@
 import hashlib
 import logging
+from urllib.parse import urljoin
 import feedparser
 import httpx
 from bs4 import BeautifulSoup
@@ -64,6 +65,20 @@ async def collect_rss_or_web(source: dict) -> list[CollectedPost]:
         if not body_text:
             return []
 
+        media_urls: list[str] = []
+        seen_imgs: set[str] = set()
+        for img in soup.find_all("img"):
+            src = img.get("src") or ""
+            if not src or src.startswith("data:"):
+                continue
+            full_img = urljoin(url, src)
+            low_img = full_img.lower()
+            if any(skip in low_img for skip in (".svg", "logo", "icon", "avatar", "favicon")):
+                continue
+            if full_img not in seen_imgs:
+                seen_imgs.add(full_img)
+                media_urls.append(full_img)
+
         raw_text = f"Official Website: {title}\nURL: {url}\n\n{body_text[:5000]}"
         page_hash = hashlib.sha256(url.encode("utf-8")).hexdigest()[:16]
         posts.append(
@@ -72,6 +87,7 @@ async def collect_rss_or_web(source: dict) -> list[CollectedPost]:
                 external_post_id=f"web-{page_hash}",
                 post_url=url,
                 raw_text=raw_text,
+                media_urls=media_urls[:8],
             )
         )
     except Exception as e:
