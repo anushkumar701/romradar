@@ -32,6 +32,7 @@ from src.pipeline.media import cache_screenshots_to_r2
 from src.pipeline.notifier import dispatch_notifications
 from src.pipeline.verifier import calculate_confidence_and_status, verify_download_url
 from src.pipeline.verify_codename import verify_codename
+from src.sync_devices import sync_devices_from_yaml
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
 logger = logging.getLogger(__name__)
@@ -85,6 +86,9 @@ async def process_pipeline():
         return
 
     with get_conn() as conn:
+        if not settings.dry_run:
+            sync_devices_from_yaml(conn)
+            conn.commit()
         sources = fetch_active_sources(conn)
         devices = fetch_all_devices(conn)
         log_automation(conn, run_id, "collect", f"Starting run across {len(sources)} active sources")
