@@ -16,15 +16,7 @@
     "worker": {
       "root": "worker",
       "runtime": "python",
-      "entrypoint": "src/api.py",
-      "bindings": [
-        {
-          "type": "service",
-          "service": "web",
-          "format": "url",
-          "env": "WEB_URL"
-        }
-      ]
+      "entrypoint": "src/api.py"
     }
   },
   "rewrites": [
