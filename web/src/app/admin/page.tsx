@@ -16,7 +16,18 @@ type Tab = "queue" | "sources" | "devices" | "reports" | "submissions" | "logs";
 export default function AdminDashboardPage() {
   const router = useRouter();
   const [tab, setTab] = useState<Tab>("queue");
-  const [overview, setOverview] = useState<Record<string, number>>({});
+  const [overview, setOverview] = useState<{
+    pendingQueue?: number;
+    totalReleases?: number;
+    totalDevices?: number;
+    activeSources?: number;
+    openReports?: number;
+    pendingSubmissions?: number;
+    pipelineStatus?: "in_progress" | "finished" | "unknown";
+    pipelineMessage?: string;
+    pipelineUpdatedAt?: string | null;
+    pipelineUrl?: string | null;
+  }>({});
   const [releases, setReleases] = useState<any[]>([]);
   const [sources, setSources] = useState<any[]>([]);
   const [devices, setDevices] = useState<any[]>([]);
@@ -185,6 +196,54 @@ export default function AdminDashboardPage() {
           >
             <LogOut className="w-3.5 h-3.5" /> Sign Out
           </button>
+        </div>
+      </div>
+
+      {/* Pipeline Status Banner */}
+      <div className="rounded-2xl border border-slate-800 bg-[#121821] p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <span
+            className={`inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-semibold border ${
+              overview.pipelineStatus === "in_progress"
+                ? "bg-amber-500/15 text-amber-300 border-amber-500/30"
+                : overview.pipelineStatus === "finished"
+                ? "bg-emerald-500/15 text-emerald-300 border-emerald-500/30"
+                : "bg-slate-800 text-slate-300 border-slate-700"
+            }`}
+          >
+            <span
+              className={`w-2 h-2 rounded-full ${
+                overview.pipelineStatus === "in_progress"
+                  ? "bg-amber-400 animate-pulse"
+                  : overview.pipelineStatus === "finished"
+                  ? "bg-emerald-400"
+                  : "bg-slate-400"
+              }`}
+            />
+            {overview.pipelineStatus === "in_progress"
+              ? "Searching / In Progress"
+              : overview.pipelineStatus === "finished"
+              ? "Finished"
+              : "Status Unknown"}
+          </span>
+          <span className="text-sm text-slate-200">
+            {overview.pipelineMessage ?? "Checking pipeline status..."}
+          </span>
+        </div>
+        <div className="flex items-center gap-3 text-xs text-slate-400">
+          {overview.pipelineUpdatedAt && (
+            <span>Updated: {new Date(overview.pipelineUpdatedAt).toLocaleString()}</span>
+          )}
+          {overview.pipelineUrl && (
+            <a
+              href={overview.pipelineUrl}
+              target="_blank"
+              rel="noreferrer"
+              className="text-emerald-400 hover:text-emerald-300 underline"
+            >
+              View Run →
+            </a>
+          )}
         </div>
       </div>
 

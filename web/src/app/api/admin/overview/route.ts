@@ -2,13 +2,14 @@ import { NextResponse } from "next/server";
 import { requireAdmin } from "@/lib/auth";
 import { db } from "@/db";
 import {
+  automationLogs,
   brokenLinkReports,
   devices,
   releases,
   sources,
   userSubmissions,
 } from "@/db/schema";
-import { eq, sql } from "drizzle-orm";
+import { desc, eq, sql } from "drizzle-orm";
 
 export async function GET() {
   try {
@@ -24,6 +25,7 @@ export async function GET() {
     [activeSources],
     [openReports],
     [pendingSubs],
+    [latestLog],
   ] = await Promise.all([
     db
       .select({ count: sql<number>`count(*)::int` })
@@ -43,7 +45,60 @@ export async function GET() {
       .select({ count: sql<number>`count(*)::int` })
       .from(userSubmissions)
       .where(eq(userSubmissions.status, "pending")),
+    db
+      .select({
+        stage: automationLogs.stage,
+        message: automationLogs.message,
+        createdAt: automationLogs.createdAt,
+      })
+      .from(automationLogs)
+      .orderBy(desc(automationLogs.createdAt))
+      .limit(1),
   ]);
+
+  let pipelineStatus: "in_progress" | "finished" | "unknown" = "unknown";
+  let pipelineMessage = latestLog?.message ?? "No runs recorded yet";
+  let pipelineUpdatedAt: string | null = latestLog?.createdAt
+    ? new Date(latestLog.createdAt).toISOString()
+    : null;
+  let pipelineUrl: string | null = null;
+
+  if (latestLog) {
+    const ageMs = Date.now() - new Date(latestLog.createdAt).getTime();
+    if (latestLog.stage === "collect" && ageMs < 35 * 60 * 1000) {
+      pipelineStatus = "in_progress";
+    } else if (latestLog.stage === "publish") {
+      pipelineStatus = "finished";
+    }
+  }
+
+  try {
+    const ghRes = await fetch(
+      "https://api.github.com/repos/anushkumar701/romradar/actions/workflows/collect-roms.yml/runs?per_page=1",
+      {
+        headers: { "User-Agent": "ROMRadar-Admin/1.0" },
+        signal: AbortSignal.timeout(3000),
+        cache: "no-store",
+      }
+    );
+    if (ghRes.ok) {
+      const ghData = await ghRes.json();
+      const latestRun = ghData?.workflow_runs?.[0];
+      if (latestRun) {
+        pipelineUrl = latestRun.html_url ?? null;
+        pipelineUpdatedAt = latestRun.updated_at ?? pipelineUpdatedAt;
+        if (latestRun.status === "in_progress" || latestRun.status === "queued" || latestRun.status === "pending") {
+          pipelineStatus = "in_progress";
+          pipelineMessage = `Collector run #${latestRun.run_number} is currently ${latestRun.status.replace("_", " ")}`;
+        } else if (latestRun.status === "completed") {
+          pipelineStatus = "finished";
+          pipelineMessage = `Collector run #${latestRun.run_number} finished (${latestRun.conclusion ?? "done"})`;
+        }
+      }
+    }
+  } catch {
+    // Fall back to automationLogs status above
+  }
 
   return NextResponse.json({
     pendingQueue: pendingQueue?.count ?? 0,
@@ -52,5 +107,9 @@ export async function GET() {
     activeSources: activeSources?.count ?? 0,
     openReports: openReports?.count ?? 0,
     pendingSubmissions: pendingSubs?.count ?? 0,
+    pipelineStatus,
+    pipelineMessage,
+    pipelineUpdatedAt,
+    pipelineUrl,
   });
 }
