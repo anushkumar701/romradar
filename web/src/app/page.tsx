@@ -51,24 +51,36 @@ export default function HomePage() {
           </form>
 
           <div className="flex flex-wrap items-center gap-2 text-xs text-slate-400 pt-1">
-            <span>Launch Device:</span>
+            <span>Popular Devices:</span>
             <Link
               href="/devices/veux"
               className="px-2.5 py-1 rounded-lg bg-slate-800/80 hover:bg-emerald-500/20 hover:text-emerald-300 text-slate-200 border border-slate-700 transition"
             >
-              POCO X4 Pro 5G (veux / peux)
+              POCO X4 Pro 5G (veux)
             </Link>
             <Link
-              href="/roms?category=lineageos-based"
-              className="px-2.5 py-1 rounded-lg bg-slate-800/60 hover:bg-slate-700 text-slate-300 transition"
+              href="/devices/marble"
+              className="px-2.5 py-1 rounded-lg bg-slate-800/80 hover:bg-emerald-500/20 hover:text-emerald-300 text-slate-200 border border-slate-700 transition"
             >
-              LineageOS-based
+              POCO F5 (marble)
             </Link>
             <Link
-              href="/roms?category=pixel-based"
-              className="px-2.5 py-1 rounded-lg bg-slate-800/60 hover:bg-slate-700 text-slate-300 transition"
+              href="/devices/shiba"
+              className="px-2.5 py-1 rounded-lg bg-slate-800/80 hover:bg-emerald-500/20 hover:text-emerald-300 text-slate-200 border border-slate-700 transition"
             >
-              Pixel-based
+              Pixel 8 (shiba)
+            </Link>
+            <Link
+              href="/devices/salami"
+              className="px-2.5 py-1 rounded-lg bg-slate-800/80 hover:bg-emerald-500/20 hover:text-emerald-300 text-slate-200 border border-slate-700 transition"
+            >
+              OnePlus 11 (salami)
+            </Link>
+            <Link
+              href="/devices"
+              className="px-2.5 py-1 rounded-lg bg-slate-800/60 hover:bg-slate-700 text-emerald-300 transition"
+            >
+              All 15 Devices →
             </Link>
           </div>
         </div>

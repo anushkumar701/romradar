@@ -51,6 +51,7 @@ export function ScreenshotGallery({
               src={imgUrl}
               alt={`${romName} screenshot ${idx + 1}`}
               loading="lazy"
+              referrerPolicy="no-referrer"
               className="w-full h-48 object-cover group-hover:scale-105 transition-transform duration-300"
             />
           </button>
@@ -113,6 +114,7 @@ export function ScreenshotGallery({
             <img
               src={screenshots[activeIndex]}
               alt={`${romName} screenshot ${activeIndex + 1}`}
+              referrerPolicy="no-referrer"
               className="max-h-[75vh] max-w-full rounded-xl object-contain border border-slate-800"
             />
 

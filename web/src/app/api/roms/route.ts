@@ -101,6 +101,7 @@ export async function GET(req: NextRequest) {
       romDescription: romProjects.description,
       maintainerName: maintainers.name,
       maintainerVerified: maintainers.verified,
+      screenshotCount: sql<number>`coalesce(jsonb_array_length(${releases.screenshots}), 0)`,
     })
     .from(releases)
     .innerJoin(deviceRoms, eq(releases.deviceRomId, deviceRoms.id))
@@ -109,7 +110,7 @@ export async function GET(req: NextRequest) {
     .innerJoin(romProjects, eq(deviceRoms.romProjectId, romProjects.id))
     .leftJoin(maintainers, eq(deviceRoms.maintainerId, maintainers.id))
     .where(and(...conditions))
-    .orderBy(desc(releases.releaseDate))
+    .orderBy(desc(sql`COALESCE(${releases.buildDate}, '0000-00-00')`), desc(releases.releaseDate))
     .limit(100);
 
   // Attach categories per romProjectId

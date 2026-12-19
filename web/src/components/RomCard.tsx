@@ -9,6 +9,7 @@ import {
   ExternalLink,
   GitCompare,
   Cpu,
+  Image as ImageIcon,
 } from "lucide-react";
 import { isBookmarked, toggleBookmark } from "@/lib/bookmarks";
 import { getCompareIds, toggleCompareId } from "@/components/CompareFloatingBar";
@@ -28,6 +29,7 @@ export interface RomCardItem {
   lifecycleStatus: string;
   verificationStatus: string;
   maintainerName: string | null;
+  screenshotCount?: number;
   categories?: { name: string; slug: string }[];
 }
 
@@ -82,6 +84,12 @@ export function RomCard({ item }: { item: RomCardItem }) {
               {item.lifecycleStatus === "discontinued" && (
                 <span className="text-[11px] font-medium px-2 py-0.5 rounded-full bg-rose-500/15 text-rose-300 border border-rose-500/30">
                   Discontinued
+                </span>
+              )}
+              {(item.screenshotCount ?? 0) > 0 && (
+                <span className="inline-flex items-center gap-1 text-[11px] font-medium px-2 py-0.5 rounded-full bg-emerald-500/10 text-emerald-300 border border-emerald-500/25">
+                  <ImageIcon className="w-3 h-3" />
+                  {item.screenshotCount}
                 </span>
               )}
             </div>
