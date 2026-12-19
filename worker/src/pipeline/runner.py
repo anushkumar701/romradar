@@ -31,11 +31,9 @@ from src.db import (
 )
 from src.pipeline.deduplicator import compute_content_hash, is_duplicate_release
 from src.pipeline.discovery import discover_candidate_sources
-from src.pipeline.media import cache_screenshots_to_r2
 from src.pipeline.notifier import dispatch_notifications
 from src.pipeline.verifier import calculate_confidence_and_status, verify_download_url
 from src.pipeline.verify_codename import verify_codename
-from src.sync_devices import sync_devices_from_yaml
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
 logger = logging.getLogger(__name__)
@@ -90,7 +88,6 @@ async def process_pipeline():
 
     with get_conn() as conn:
         if not settings.dry_run:
-            sync_devices_from_yaml(conn)
             deleted_cands = cleanup_stale_candidates(conn)
             if deleted_cands:
                 logger.info("Cleaned up %d stale candidate ROM projects (>45d)", deleted_cands)
@@ -210,8 +207,6 @@ async def process_pipeline():
             post.media_urls = await fetch_linked_screenshots(post.raw_text)
         if not post.media_urls and post.post_url and "t.me/" in post.post_url:
             post.media_urls = await fetch_linked_screenshots(f"Screenshots ({post.post_url})")
-        if post.media_urls and not settings.dry_run:
-            post.media_urls = await cache_screenshots_to_r2(post.media_urls)
 
         if settings.dry_run:
             logger.info("[DRY RUN] Extracted %s (%s) -> score=%d status=%s", extracted.rom_name, extracted.codenames, score, ver_status)

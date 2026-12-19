@@ -99,6 +99,7 @@ export const devices = pgTable(
     displayInfo: text("display_info"),
     imageUrl: text("image_url"),
     isActive: boolean("is_active").default(true).notNull(),
+    lastCheckedAt: timestamp("last_checked_at"),
     createdAt: timestamp("created_at").defaultNow().notNull(),
   },
   (table) => [
@@ -123,11 +124,30 @@ export const romProjects = pgTable("rom_projects", {
   logoUrl: text("logo_url"),
   description: text("description"),
   websiteUrl: text("website_url"),
+  isActive: boolean("is_active").default(true).notNull(),
   status: text("status").default("active").notNull(), // active | candidate | discontinued | unknown
+  telegramUrl: text("telegram_url"),
+  otaType: text("ota_type"),
+  otaConfig: jsonb("ota_config").$type<Record<string, unknown>>(),
   supportedBrandsOnly: jsonb("supported_brands_only").$type<string[] | null>(),
   tags: jsonb("tags").$type<string[] | null>(),
+  lastCheckedAt: timestamp("last_checked_at"),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });
+
+export const romProjectMedia = pgTable(
+  "rom_project_media",
+  {
+    id: serial("id").primaryKey(),
+    romProjectId: integer("rom_project_id")
+      .references(() => romProjects.id, { onDelete: "cascade" })
+      .notNull(),
+    url: text("url").notNull(),
+    caption: text("caption"),
+    sortOrder: integer("sort_order").default(0).notNull(),
+  },
+  (table) => [index("rom_project_media_proj_idx").on(table.romProjectId)]
+);
 
 export const romAliases = pgTable(
   "rom_aliases",
@@ -228,6 +248,11 @@ export const releases = pgTable(
     kernelInfo: text("kernel_info"),
     selinuxStatus: text("selinux_status"),
     screenshots: jsonb("screenshots").$type<string[]>().default([]).notNull(),
+    screenshotSourceUrl: text("screenshot_source_url"),
+    screenshotsResolvedAt: timestamp("screenshots_resolved_at"),
+    screenshotFailCount: integer("screenshot_fail_count").default(0).notNull(),
+    changelogSource: text("changelog_source").default("none").notNull(),
+    fileSize: text("file_size"),
     confidenceScore: integer("confidence_score").default(0).notNull(),
     verificationStatus: verificationStatusEnum("verification_status")
       .default("pending_review")
@@ -265,6 +290,8 @@ export const sources = pgTable("sources", {
   isAvailable: boolean("is_available").default(true).notNull(),
   lastCheckedAt: timestamp("last_checked_at"),
   lastMessageId: text("last_message_id"),
+  consecutiveFailures: integer("consecutive_failures").default(0).notNull(),
+  nextRetryAt: timestamp("next_retry_at"),
   metadata: jsonb("metadata").$type<Record<string, unknown>>().default({}).notNull(),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });
@@ -391,22 +418,14 @@ export const automationLogs = pgTable(
   (table) => [index("automation_logs_run_idx").on(table.runId)]
 );
 
-// 15. Build Votes (Community stability verdicts)
-export const buildVotes = pgTable(
-  "build_votes",
-  {
-    id: serial("id").primaryKey(),
-    releaseId: integer("release_id")
-      .references(() => releases.id, { onDelete: "cascade" })
-      .notNull(),
-    voterHash: text("voter_hash").notNull(),
-    verdict: text("verdict").notNull(), // boots | daily | bugs | bootloop
-    createdAt: timestamp("created_at").defaultNow().notNull(),
-  },
-  (table) => [
-    uniqueIndex("build_votes_unique_idx").on(table.releaseId, table.voterHash),
-  ]
-);
+// 16. Postgres-backed Rate Limits (sliding window)
+export const rateLimits = pgTable("rate_limits", {
+  id: serial("id").primaryKey(),
+  keyHash: text("key_hash").notNull().unique(),
+  windowStart: timestamp("window_start").defaultNow().notNull(),
+  count: integer("count").default(1).notNull(),
+  expiresAt: timestamp("expires_at").notNull(),
+});
 
 // Relations
 export const brandsRelations = relations(brands, ({ many }) => ({

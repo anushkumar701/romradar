@@ -75,10 +75,6 @@ interface ReleaseDetailData {
     sourceType: string;
   }[];
   history: { id: number; changeType: string; actor: string; createdAt: string }[];
-  voteSummary?: {
-    totalVotes: number;
-    counts: Record<string, number> | null;
-  };
   otherRomsForDevice?: {
     releaseId: number;
     romName: string;
@@ -107,32 +103,7 @@ export default function RomDetailPage({
   const [reportNote, setReportNote] = useState("");
   const [reportSent, setReportSent] = useState(false);
   const [reportError, setReportError] = useState("");
-  const [voteFeedback, setVoteFeedback] = useState("");
   const [checkedSteps, setCheckedSteps] = useState<Record<number, boolean>>({});
-
-  const castVote = async (verdict: "boots" | "daily" | "bugs" | "bootloop") => {
-    if (!data) return;
-    setVoteFeedback("");
-    try {
-      const res = await fetch("/api/votes", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ releaseId: data.release.id, verdict }),
-      });
-      const json = await res.json();
-      if (!res.ok) {
-        setVoteFeedback(json.error || "Could not record vote.");
-        return;
-      }
-      setData({
-        ...data,
-        voteSummary: { totalVotes: json.totalVotes, counts: json.counts },
-      });
-      setVoteFeedback("Vote recorded!");
-    } catch {
-      setVoteFeedback("Network error while voting.");
-    }
-  };
 
   useEffect(() => {
     fetch(`/api/roms/${id}`)
@@ -499,40 +470,6 @@ export default function RomDetailPage({
 
         {/* Sidebar */}
         <div className="space-y-6">
-          <div className="rounded-2xl border border-slate-800 bg-[#121821] p-6 space-y-3 text-sm">
-            <h2 className="font-bold text-white">Community Build Verdict</h2>
-            <div className="grid grid-cols-2 gap-2 text-xs">
-              {(
-                [
-                  ["boots", "Boots"],
-                  ["daily", "Daily Driver"],
-                  ["bugs", "Has Bugs"],
-                  ["bootloop", "Bootloop"],
-                ] as const
-              ).map(([key, label]) => (
-                <button
-                  key={key}
-                  type="button"
-                  onClick={() => castVote(key)}
-                  className="px-2.5 py-2 rounded-lg bg-[#0b0f14] hover:border-emerald-500/40 border border-slate-800 text-slate-200 flex items-center justify-between cursor-pointer transition"
-                >
-                  <span>{label}</span>
-                  {data.voteSummary?.counts && (
-                    <span className="text-emerald-400 font-semibold">
-                      {data.voteSummary.counts[key] ?? 0}
-                    </span>
-                  )}
-                </button>
-              ))}
-            </div>
-            <p className="text-[11px] text-slate-400">
-              {data.voteSummary?.counts
-                ? `Total community votes: ${data.voteSummary.totalVotes}`
-                : `Counts appear once at least 3 votes are cast (${data.voteSummary?.totalVotes ?? 0}/3).`}
-            </p>
-            {voteFeedback && <p className="text-[11px] text-emerald-400">{voteFeedback}</p>}
-          </div>
-
           <div className="rounded-2xl border border-slate-800 bg-[#121821] p-6 space-y-3 text-sm">
             <h2 className="font-bold text-white flex items-center gap-2">
               <Cpu className="w-4 h-4 text-emerald-400" />

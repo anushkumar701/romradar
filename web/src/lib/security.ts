@@ -1,5 +1,8 @@
 import crypto from "crypto";
 import { NextRequest } from "next/server";
+import { sql } from "drizzle-orm";
+import { db } from "@/db";
+import { rateLimits } from "@/db/schema";
 
 export function getClientIp(req: NextRequest): string {
   const fwd = req.headers.get("x-forwarded-for");
@@ -21,29 +24,40 @@ export async function checkRateLimit(
   limit: number,
   windowSeconds: number
 ): Promise<{ allowed: boolean; remaining: number }> {
-  const restUrl = process.env.UPSTASH_REDIS_REST_URL;
-  const restToken = process.env.UPSTASH_REDIS_REST_TOKEN;
-  if (!restUrl || !restToken) {
-    return { allowed: true, remaining: limit };
-  }
+  const salt =
+    process.env.IP_HASH_SALT ||
+    process.env.ADMIN_SESSION_SECRET ||
+    "romradar-default-ip-salt";
+  const keyHash = crypto
+    .createHmac("sha256", salt)
+    .update(`${bucket}:${identifier}`)
+    .digest("hex");
 
-  const key = `ratelimit:${bucket}:${identifier}`;
   try {
-    const res = await fetch(`${restUrl.replace(/\/$/, "")}/pipeline`, {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${restToken}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify([
-        ["INCR", key],
-        ["EXPIRE", key, String(windowSeconds), "NX"],
-      ]),
-      signal: AbortSignal.timeout(3000),
-    });
-    if (!res.ok) return { allowed: true, remaining: limit };
-    const data = (await res.json()) as Array<{ result?: number }>;
-    const count = Number(data?.[0]?.result ?? 1);
+    const res = await db.execute(sql`
+      INSERT INTO rate_limits (key_hash, window_start, count, expires_at)
+      VALUES (
+        ${keyHash},
+        NOW(),
+        1,
+        NOW() + (${windowSeconds} * INTERVAL '1 second')
+      )
+      ON CONFLICT (key_hash) DO UPDATE SET
+        count = CASE
+          WHEN rate_limits.expires_at < NOW() THEN 1
+          ELSE rate_limits.count + 1
+        END,
+        window_start = CASE
+          WHEN rate_limits.expires_at < NOW() THEN NOW()
+          ELSE rate_limits.window_start
+        END,
+        expires_at = CASE
+          WHEN rate_limits.expires_at < NOW() THEN NOW() + (${windowSeconds} * INTERVAL '1 second')
+          ELSE rate_limits.expires_at
+        END
+      RETURNING count
+    `);
+    const count = Number((res.rows?.[0] as { count?: number } | undefined)?.count ?? 1);
     return { allowed: count <= limit, remaining: Math.max(0, limit - count) };
   } catch {
     return { allowed: true, remaining: limit };
