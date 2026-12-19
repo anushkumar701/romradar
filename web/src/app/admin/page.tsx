@@ -27,6 +27,8 @@ export default function AdminDashboardPage() {
     pipelineMessage?: string;
     pipelineUpdatedAt?: string | null;
     pipelineUrl?: string | null;
+    heartbeatStale?: boolean;
+    lastSuccessAt?: string | null;
     recentReleases?: {
       id: number;
       romName: string;
@@ -262,6 +264,18 @@ export default function AdminDashboardPage() {
           )}
         </div>
       </div>
+
+      {/* Stale Heartbeat Warning */}
+      {overview.heartbeatStale && (
+        <div className="rounded-xl border border-amber-500/40 bg-amber-500/10 p-3 text-xs text-amber-200 flex items-center justify-between gap-2">
+          <span>
+            Warning: No successful collector heartbeat recorded in the last 2 hours.
+            {overview.lastSuccessAt
+              ? ` Last success: ${new Date(overview.lastSuccessAt).toLocaleString()}.`
+              : " No success heartbeat recorded yet."}
+          </span>
+        </div>
+      )}
 
       {/* Stats */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">

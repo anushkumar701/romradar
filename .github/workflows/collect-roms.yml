@@ -12,7 +12,7 @@ on:
         default: 'false'
 
 concurrency:
-  group: rom-collector-pipeline
+  group: collect-roms
   cancel-in-progress: false
 
 jobs:
@@ -53,3 +53,16 @@ jobs:
           SITE_URL: ${{ secrets.SITE_URL }}
           DRY_RUN: ${{ github.event.inputs.dry_run || 'false' }}
         run: python -m src.pipeline.runner
+
+      - name: Send Telegram alert on failure
+        if: failure()
+        env:
+          ALERT_BOT_TOKEN: ${{ secrets.ALERT_BOT_TOKEN }}
+          ALERT_CHAT_ID: ${{ secrets.ALERT_CHAT_ID }}
+        run: |
+          if [ -n "$ALERT_BOT_TOKEN" ] && [ -n "$ALERT_CHAT_ID" ]; then
+            curl -sS -X POST "https://api.telegram.org/bot${ALERT_BOT_TOKEN}/sendMessage" \
+              -d "chat_id=${ALERT_CHAT_ID}" \
+              --data-urlencode "text=ROMRadar collector run failed: https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}" \
+              || true
+          fi

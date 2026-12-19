@@ -11,7 +11,7 @@ import {
   sources,
   userSubmissions,
 } from "@/db/schema";
-import { desc, eq, sql } from "drizzle-orm";
+import { desc, eq, inArray, sql } from "drizzle-orm";
 
 export async function GET() {
   try {
@@ -28,6 +28,7 @@ export async function GET() {
     [openReports],
     [pendingSubs],
     [latestLog],
+    [latestHeartbeat],
     recentReleases,
     recentSources,
   ] = await Promise.all([
@@ -56,6 +57,14 @@ export async function GET() {
         createdAt: automationLogs.createdAt,
       })
       .from(automationLogs)
+      .orderBy(desc(automationLogs.createdAt))
+      .limit(1),
+    db
+      .select({
+        createdAt: automationLogs.createdAt,
+      })
+      .from(automationLogs)
+      .where(inArray(automationLogs.stage, ["heartbeat", "publish"]))
       .orderBy(desc(automationLogs.createdAt))
       .limit(1),
     db
@@ -131,6 +140,12 @@ export async function GET() {
     // Fall back to automationLogs status above
   }
 
+  const lastSuccessAt = latestHeartbeat?.createdAt
+    ? new Date(latestHeartbeat.createdAt).toISOString()
+    : null;
+  const heartbeatStale =
+    !lastSuccessAt || Date.now() - new Date(lastSuccessAt).getTime() > 2 * 60 * 60 * 1000;
+
   return NextResponse.json({
     pendingQueue: pendingQueue?.count ?? 0,
     totalReleases: totalReleases?.count ?? 0,
@@ -142,6 +157,8 @@ export async function GET() {
     pipelineMessage,
     pipelineUpdatedAt,
     pipelineUrl,
+    heartbeatStale,
+    lastSuccessAt,
     recentReleases,
     recentSources,
   });

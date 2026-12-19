@@ -135,12 +135,12 @@ async def process_pipeline():
     logger.info("Collected %d candidate posts across %d sources (interleaved)", len(collected_posts), len(by_source))
 
     verified_url_cache: dict[str, tuple[bool, str]] = {}
-    run_deadline = time.monotonic() + 18 * 60
+    run_deadline = time.monotonic() + 15 * 60
     processed_count = 0
 
     for post in collected_posts:
         if time.monotonic() > run_deadline:
-            logger.warning("Soft run time budget (18m) reached after %d posts; finishing cleanly.", processed_count)
+            logger.warning("Soft run time budget (15m) reached after %d posts; finishing cleanly.", processed_count)
             break
         processed_count += 1
         src = source_map[post.source_id]
@@ -359,6 +359,7 @@ async def process_pipeline():
                 max_id = max((p.external_post_id for p in src_posts if p.external_post_id.isdigit()), key=int, default=None)
                 mark_source_checked(conn, src["id"], max_id)
             log_automation(conn, run_id, "publish", f"Completed run; processed {len(collected_posts)} posts")
+            log_automation(conn, run_id, "heartbeat", f"Success heartbeat; processed {processed_count} posts")
             conn.commit()
 
 
