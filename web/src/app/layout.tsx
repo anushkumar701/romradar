@@ -1,7 +1,16 @@
 import type { Metadata } from "next";
+import { Inter } from "next/font/google";
 import { Analytics } from "@vercel/analytics/next";
+import { desc, inArray } from "drizzle-orm";
 import "./globals.css";
 import { Navbar } from "@/components/Navbar";
+import { db } from "@/db";
+import { automationLogs } from "@/db/schema";
+
+const inter = Inter({
+  subsets: ["latin"],
+  display: "swap",
+});
 
 export const metadata: Metadata = {
   title: "ROMRadar — Android Custom ROM Discovery Platform",
@@ -10,29 +19,79 @@ export const metadata: Metadata = {
   manifest: "/manifest.json",
 };
 
-export default function RootLayout({
+async function getDataRefreshedLabel(): Promise<string> {
+  try {
+    const [row] = await db
+      .select({ createdAt: automationLogs.createdAt })
+      .from(automationLogs)
+      .where(inArray(automationLogs.stage, ["heartbeat", "publish"]))
+      .orderBy(desc(automationLogs.createdAt))
+      .limit(1);
+    if (!row?.createdAt) return "Data refreshed recently";
+    const hours = Math.max(
+      0,
+      Math.floor((Date.now() - new Date(row.createdAt).getTime()) / 3600000)
+    );
+    if (hours === 0) return "Data refreshed <1 hour ago";
+    return `Data refreshed ${hours} hour${hours === 1 ? "" : "s"} ago`;
+  } catch {
+    return "Data refreshed recently";
+  }
+}
+
+export default async function RootLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
+  const refreshedLabel = await getDataRefreshedLabel();
+
   return (
-    <html lang="en" className="dark">
-      <body className="min-h-screen flex flex-col bg-[#0b0f14] text-slate-100 antialiased">
+    <html lang="en" className={inter.className} suppressHydrationWarning>
+      <head>
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `try{var t=localStorage.getItem('romradar_theme');if(t==='light'||t==='dark'){document.documentElement.dataset.theme=t;}}catch(e){}`,
+          }}
+        />
+      </head>
+      <body className="min-h-screen flex flex-col bg-[var(--bg)] text-[var(--text)]">
         <Navbar />
-        <main className="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+        <main className="flex-1 w-full max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
           {children}
         </main>
         <Analytics />
-        <footer className="border-t border-slate-800/80 bg-[#0d1218] py-8 mt-16">
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-slate-400">
-            <div>
-              <span className="font-semibold text-emerald-400">ROMRadar</span> — Automated Android Custom ROM Discovery.
-              We do not host or mirror ROM ZIP files; all downloads point to original maintainer sources.
+        <footer className="border-t border-[var(--border)] bg-[var(--surface)] py-8 mt-16">
+          <div className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 text-sm text-[var(--text-muted)]">
+            <div className="space-y-1">
+              <div>
+                <span className="font-semibold text-[var(--accent-text)]">ROMRadar</span> — {refreshedLabel}.
+              </div>
+              <div className="text-xs">
+                ROMRadar never hosts or mirrors ROM ZIPs; all links point to original maintainer sources.
+              </div>
             </div>
-            <div className="flex items-center gap-4">
-              <a href="/submit" className="hover:text-emerald-400 transition">Submit ROM/Source</a>
-              <a href="/subscribe" className="hover:text-emerald-400 transition">Alerts</a>
-              <a href="/admin" className="hover:text-emerald-400 transition">Admin</a>
+            <div className="flex flex-wrap items-center gap-4 text-xs font-medium">
+              <a href="/guides/flash-a-rom" className="min-h-[44px] inline-flex items-center hover:text-[var(--accent-text)] transition-colors">
+                Guides
+              </a>
+              <a href="/devices/veux/feed.xml" className="min-h-[44px] inline-flex items-center hover:text-[var(--accent-text)] transition-colors">
+                RSS
+              </a>
+              <a
+                href="https://github.com/anushkumar701/romradar"
+                target="_blank"
+                rel="noreferrer"
+                className="min-h-[44px] inline-flex items-center hover:text-[var(--accent-text)] transition-colors"
+              >
+                GitHub
+              </a>
+              <a href="/submit" className="min-h-[44px] inline-flex items-center hover:text-[var(--accent-text)] transition-colors">
+                Submit
+              </a>
+              <a href="/admin" className="min-h-[44px] inline-flex items-center hover:text-[var(--accent-text)] transition-colors">
+                Admin
+              </a>
             </div>
           </div>
         </footer>

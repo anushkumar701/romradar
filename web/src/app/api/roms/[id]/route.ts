@@ -52,7 +52,8 @@ export async function GET(
     return NextResponse.json({ error: "Release not found" }, { status: 404 });
   }
 
-  const [cats, olderBuilds, postRefs, history, voteRows] = await Promise.all([
+  const [cats, olderBuilds, postRefs, history, voteRows, otherRomsRows, otherDevicesRows] =
+    await Promise.all([
     db
       .select({ name: categories.name, slug: categories.slug })
       .from(romProjectCategories)
@@ -99,6 +100,44 @@ export async function GET(
       .from(buildVotes)
       .where(eq(buildVotes.releaseId, releaseId))
       .groupBy(buildVotes.verdict),
+    db
+      .select({
+        releaseId: releases.id,
+        romName: romProjects.name,
+        romVersion: releases.romVersion,
+        androidVersion: releases.androidVersion,
+      })
+      .from(releases)
+      .innerJoin(deviceRoms, eq(releases.deviceRomId, deviceRoms.id))
+      .innerJoin(romProjects, eq(deviceRoms.romProjectId, romProjects.id))
+      .where(
+        and(
+          eq(deviceRoms.deviceId, row.device.id),
+          eq(releases.isLatest, true),
+          inArray(releases.verificationStatus, ["auto_published", "verified"])
+        )
+      )
+      .orderBy(desc(releases.releaseDate))
+      .limit(8),
+    db
+      .select({
+        releaseId: releases.id,
+        deviceName: devices.name,
+        codename: devices.codename,
+        romVersion: releases.romVersion,
+      })
+      .from(releases)
+      .innerJoin(deviceRoms, eq(releases.deviceRomId, deviceRoms.id))
+      .innerJoin(devices, eq(deviceRoms.deviceId, devices.id))
+      .where(
+        and(
+          eq(deviceRoms.romProjectId, row.romProject.id),
+          eq(releases.isLatest, true),
+          inArray(releases.verificationStatus, ["auto_published", "verified"])
+        )
+      )
+      .orderBy(desc(releases.releaseDate))
+      .limit(8),
   ]);
 
   const voteCounts: Record<string, number> = { boots: 0, daily: 0, bugs: 0, bootloop: 0 };
@@ -118,5 +157,11 @@ export async function GET(
       totalVotes,
       counts: totalVotes >= 3 ? voteCounts : null,
     },
+    otherRomsForDevice: (otherRomsRows ?? [])
+      .filter((r) => r.releaseId !== releaseId)
+      .slice(0, 6),
+    otherDevicesWithRom: (otherDevicesRows ?? [])
+      .filter((d) => d.codename !== row.device.codename)
+      .slice(0, 6),
   });
 }

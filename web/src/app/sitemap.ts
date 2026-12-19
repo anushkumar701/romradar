@@ -13,7 +13,12 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const entries: MetadataRoute.Sitemap = [
     { url: `${baseUrl}/`, changeFrequency: "hourly", priority: 1.0 },
     { url: `${baseUrl}/devices`, changeFrequency: "daily", priority: 0.9 },
+    { url: `${baseUrl}/custom-roms`, changeFrequency: "daily", priority: 0.9 },
     { url: `${baseUrl}/roms`, changeFrequency: "hourly", priority: 0.9 },
+    { url: `${baseUrl}/guides/unlock-bootloader`, changeFrequency: "monthly", priority: 0.6 },
+    { url: `${baseUrl}/guides/install-recovery`, changeFrequency: "monthly", priority: 0.6 },
+    { url: `${baseUrl}/guides/flash-a-rom`, changeFrequency: "monthly", priority: 0.6 },
+    { url: `${baseUrl}/guides/gapps`, changeFrequency: "monthly", priority: 0.6 },
     { url: `${baseUrl}/submit`, changeFrequency: "monthly", priority: 0.5 },
     { url: `${baseUrl}/subscribe`, changeFrequency: "monthly", priority: 0.5 },
   ];

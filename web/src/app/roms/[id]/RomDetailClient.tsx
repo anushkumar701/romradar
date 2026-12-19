@@ -79,6 +79,18 @@ interface ReleaseDetailData {
     totalVotes: number;
     counts: Record<string, number> | null;
   };
+  otherRomsForDevice?: {
+    releaseId: number;
+    romName: string;
+    romVersion: string | null;
+    androidVersion: string | null;
+  }[];
+  otherDevicesWithRom?: {
+    releaseId: number;
+    deviceName: string;
+    codename: string;
+    romVersion: string | null;
+  }[];
 }
 
 export default function RomDetailPage({
@@ -166,7 +178,14 @@ export default function RomDetailPage({
     }
   };
 
-  if (loading) return <div className="text-slate-400">Loading release details...</div>;
+  if (loading) {
+    return (
+      <div className="space-y-4">
+        <div className="h-32 rounded-xl border border-[var(--border)] bg-[var(--surface)] animate-pulse" />
+        <div className="h-64 rounded-xl border border-[var(--border)] bg-[var(--surface)] animate-pulse" />
+      </div>
+    );
+  }
   if (fetchError) return <div className="text-rose-400">{fetchError}</div>;
   if (!data) return <div className="text-rose-400">Release not found.</div>;
 
@@ -575,6 +594,15 @@ export default function RomDetailPage({
                 Unverified — follow the maintainer&apos;s instructions in the original announcement.
               </p>
             )}
+            <div className="pt-2 border-t border-slate-800 flex flex-wrap gap-2 text-[11px]">
+              <Link href="/guides/unlock-bootloader" className="text-[var(--accent-text)] hover:underline">Unlock Bootloader</Link>
+              <span>•</span>
+              <Link href="/guides/install-recovery" className="text-[var(--accent-text)] hover:underline">Recovery</Link>
+              <span>•</span>
+              <Link href="/guides/flash-a-rom" className="text-[var(--accent-text)] hover:underline">Flash a ROM</Link>
+              <span>•</span>
+              <Link href="/guides/gapps" className="text-[var(--accent-text)] hover:underline">GApps</Link>
+            </div>
           </div>
 
           {/* Report Broken Link */}
@@ -617,6 +645,59 @@ export default function RomDetailPage({
           </div>
         </div>
       </div>
+
+      {/* Retention Blocks */}
+      {((data.otherRomsForDevice?.length ?? 0) > 0 || (data.otherDevicesWithRom?.length ?? 0) > 0) && (
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-6 pt-4">
+          {(data.otherRomsForDevice?.length ?? 0) > 0 && (
+            <section className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-5 space-y-3">
+              <h2 className="text-base font-bold text-[var(--text)]">
+                Other ROMs for {device.name}
+              </h2>
+              <div className="space-y-2">
+                {data.otherRomsForDevice!.map((r) => (
+                  <Link
+                    key={r.releaseId}
+                    href={`/roms/${r.releaseId}`}
+                    className="min-h-[44px] flex items-center justify-between rounded-xl border border-[var(--border)] bg-[var(--surface-muted)] px-3.5 py-2 text-xs hover:border-[var(--accent)] transition-colors"
+                  >
+                    <span className="font-semibold text-[var(--text)]">
+                      {r.romName} {r.romVersion ?? ""}
+                    </span>
+                    <span className="text-[var(--text-muted)]">
+                      Android {r.androidVersion ?? "?"}
+                    </span>
+                  </Link>
+                ))}
+              </div>
+            </section>
+          )}
+
+          {(data.otherDevicesWithRom?.length ?? 0) > 0 && (
+            <section className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-5 space-y-3">
+              <h2 className="text-base font-bold text-[var(--text)]">
+                Other devices with {romProject.name}
+              </h2>
+              <div className="space-y-2">
+                {data.otherDevicesWithRom!.map((d) => (
+                  <Link
+                    key={d.releaseId}
+                    href={`/devices/${d.codename}`}
+                    className="min-h-[44px] flex items-center justify-between rounded-xl border border-[var(--border)] bg-[var(--surface-muted)] px-3.5 py-2 text-xs hover:border-[var(--accent)] transition-colors"
+                  >
+                    <span className="font-semibold text-[var(--text)]">
+                      {d.deviceName} ({d.codename})
+                    </span>
+                    <span className="text-[var(--accent-text)]">
+                      {d.romVersion ?? "Latest"} →
+                    </span>
+                  </Link>
+                ))}
+              </div>
+            </section>
+          )}
+        </div>
+      )}
     </div>
   );
 }

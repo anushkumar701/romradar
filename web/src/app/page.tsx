@@ -1,142 +1,257 @@
-"use client";
-
 import Link from "next/link";
-import { useEffect, useState } from "react";
-import { Search, Smartphone, ShieldCheck, Zap, ArrowRight } from "lucide-react";
-import { RomCard, RomCardItem } from "@/components/RomCard";
+import { ArrowRight, BookOpen } from "lucide-react";
+import { and, desc, eq, inArray, ne, sql } from "drizzle-orm";
+import { db } from "@/db";
+import {
+  brands,
+  deviceRoms,
+  devices,
+  releases,
+  romProjects,
+} from "@/db/schema";
 import { PhoneFinder } from "@/components/PhoneFinder";
+import { RomCard, RomCardItem } from "@/components/RomCard";
+import { RomPickerHelper } from "@/components/RomPickerHelper";
 
-export default function HomePage() {
-  const [latestRoms, setLatestRoms] = useState<RomCardItem[]>([]);
+export const dynamic = "force-dynamic";
 
-  useEffect(() => {
-    fetch("/api/roms")
-      .then((r) => r.json())
-      .then((d) => setLatestRoms((d.releases ?? []).slice(0, 6)))
-      .catch(() => {});
-  }, []);
+export default async function HomePage() {
+  const [latestRows, deviceRows, romRows] = await Promise.all([
+    db
+      .select({
+        releaseId: releases.id,
+        romName: romProjects.name,
+        romSlug: romProjects.slug,
+        deviceName: devices.name,
+        deviceCodename: devices.codename,
+        brandName: brands.name,
+        androidVersion: releases.androidVersion,
+        romVersion: releases.romVersion,
+        buildDate: releases.buildDate,
+        variant: releases.variant,
+        officialStatus: deviceRoms.officialStatus,
+        lifecycleStatus: deviceRoms.lifecycleStatus,
+        verificationStatus: releases.verificationStatus,
+        screenshotCount: sql<number>`coalesce(jsonb_array_length(${releases.screenshots}), 0)`,
+      })
+      .from(releases)
+      .innerJoin(deviceRoms, eq(releases.deviceRomId, deviceRoms.id))
+      .innerJoin(devices, eq(deviceRoms.deviceId, devices.id))
+      .innerJoin(brands, eq(devices.brandId, brands.id))
+      .innerJoin(romProjects, eq(deviceRoms.romProjectId, romProjects.id))
+      .where(
+        and(
+          inArray(releases.verificationStatus, ["auto_published", "verified"]),
+          eq(releases.isLatest, true),
+          ne(romProjects.status, "candidate")
+        )
+      )
+      .orderBy(
+        desc(sql`COALESCE(${releases.buildDate}, '0000-00-00')`),
+        desc(releases.releaseDate)
+      )
+      .limit(6),
+
+    db
+      .select({
+        id: devices.id,
+        name: devices.name,
+        codename: devices.codename,
+        brandName: brands.name,
+        aliases: devices.aliases,
+        marketingNames: devices.marketingNames,
+        romCount: sql<number>`count(distinct ${releases.id})::int`,
+      })
+      .from(devices)
+      .innerJoin(brands, eq(devices.brandId, brands.id))
+      .leftJoin(deviceRoms, eq(deviceRoms.deviceId, devices.id))
+      .leftJoin(
+        releases,
+        and(
+          eq(releases.deviceRomId, deviceRoms.id),
+          inArray(releases.verificationStatus, ["auto_published", "verified"])
+        )
+      )
+      .groupBy(devices.id, brands.id)
+      .orderBy(desc(sql`count(distinct ${releases.id})`))
+      .limit(20),
+
+    db
+      .select({
+        id: romProjects.id,
+        name: romProjects.name,
+        slug: romProjects.slug,
+        logoUrl: romProjects.logoUrl,
+        status: romProjects.status,
+        tags: romProjects.tags,
+        deviceCount: sql<number>`count(distinct ${deviceRoms.deviceId})::int`,
+      })
+      .from(romProjects)
+      .leftJoin(deviceRoms, eq(deviceRoms.romProjectId, romProjects.id))
+      .where(ne(romProjects.status, "candidate"))
+      .groupBy(romProjects.id)
+      .orderBy(desc(sql`count(distinct ${deviceRoms.deviceId})`), romProjects.name),
+  ]);
+
+  const latestItems: RomCardItem[] = latestRows.map((r) => ({
+    ...r,
+    maintainerName: null,
+  }));
+
+  const popularDevices = deviceRows.slice(0, 8);
+  const topRoms = romRows.slice(0, 12);
 
   return (
-    <div className="space-y-16">
-      {/* Hero */}
-      <section className="relative overflow-hidden rounded-3xl border border-slate-800 bg-gradient-to-br from-[#121821] via-[#0f1620] to-[#0b1318] p-8 sm:p-12">
-        <div className="max-w-3xl space-y-6">
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/10 border border-emerald-500/25 text-emerald-300 text-xs font-medium">
-            <Zap className="w-3.5 h-3.5" />
-            AI-Verified Android ROM Discovery
-          </div>
-          <h1 className="text-3xl sm:text-5xl font-extrabold tracking-tight text-white leading-tight">
-            Every Custom ROM for Your Device,{" "}
-            <span className="text-emerald-400">Verified &amp; Organized.</span>
+    <div className="space-y-12">
+      {/* Hero + Phone Finder */}
+      <section className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-6 sm:p-10 space-y-6">
+        <div className="max-w-2xl space-y-2">
+          <h1 className="text-3xl sm:text-4xl font-bold tracking-tight text-[var(--text)]">
+            Every Custom ROM for Your Phone, Verified.
           </h1>
-          <p className="text-slate-300 text-base sm:text-lg leading-relaxed">
-            ROMRadar automatically monitors official OTA JSONs, GitHub releases, SourceForge, and Telegram channels—extracting build dates, compatibility codenames, and verified original download links.
+          <p className="text-base text-[var(--text-muted)]">
+            Search verified Android custom ROMs, recovery links, and release history across original maintainer sources.
           </p>
-
-          <form action="/roms" method="GET" className="flex flex-col sm:flex-row gap-3 pt-2">
-            <div className="relative flex-1">
-              <Search className="w-5 h-5 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
-              <input
-                type="text"
-                name="q"
-                placeholder="Search by device, codename (e.g. veux, peux), or ROM name..."
-                className="w-full pl-11 pr-4 py-3.5 rounded-xl bg-[#0b0f14] border border-slate-700 text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500"
-              />
-            </div>
-            <button
-              type="submit"
-              className="px-6 py-3.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold transition cursor-pointer"
-            >
-              Search ROMs
-            </button>
-          </form>
-
-          <PhoneFinder />
-
-          <div className="flex flex-wrap items-center gap-2 text-xs text-slate-400 pt-1">
-            <span>Popular Devices:</span>
-            <Link
-              href="/devices/veux"
-              className="px-2.5 py-1 rounded-lg bg-slate-800/80 hover:bg-emerald-500/20 hover:text-emerald-300 text-slate-200 border border-slate-700 transition"
-            >
-              POCO X4 Pro 5G (veux)
-            </Link>
-            <Link
-              href="/devices/marble"
-              className="px-2.5 py-1 rounded-lg bg-slate-800/80 hover:bg-emerald-500/20 hover:text-emerald-300 text-slate-200 border border-slate-700 transition"
-            >
-              POCO F5 (marble)
-            </Link>
-            <Link
-              href="/devices/shiba"
-              className="px-2.5 py-1 rounded-lg bg-slate-800/80 hover:bg-emerald-500/20 hover:text-emerald-300 text-slate-200 border border-slate-700 transition"
-            >
-              Pixel 8 (shiba)
-            </Link>
-            <Link
-              href="/devices/salami"
-              className="px-2.5 py-1 rounded-lg bg-slate-800/80 hover:bg-emerald-500/20 hover:text-emerald-300 text-slate-200 border border-slate-700 transition"
-            >
-              OnePlus 11 (salami)
-            </Link>
-            <Link
-              href="/devices"
-              className="px-2.5 py-1 rounded-lg bg-slate-800/60 hover:bg-slate-700 text-emerald-300 transition"
-            >
-              All 15 Devices →
-            </Link>
-          </div>
         </div>
+
+        <PhoneFinder initialDevices={deviceRows} />
       </section>
 
-      {/* Latest Verified ROMs */}
-      {latestRoms.length > 0 && (
-        <section className="space-y-5">
-          <div className="flex items-center justify-between">
-            <div>
-              <h2 className="text-2xl font-bold text-white">Latest Verified Builds</h2>
-              <p className="text-sm text-slate-400">Recently collected &amp; link-checked releases</p>
-            </div>
-            <Link
-              href="/roms"
-              className="text-sm font-medium text-emerald-400 hover:text-emerald-300 flex items-center gap-1"
-            >
-              View all <ArrowRight className="w-4 h-4" />
+      {/* Latest Builds */}
+      <section className="space-y-4">
+        <div className="flex items-center justify-between">
+          <div>
+            <h2 className="text-2xl font-bold text-[var(--text)]">Latest Builds</h2>
+            <p className="text-sm text-[var(--text-muted)]">Recently verified releases sorted by build date</p>
+          </div>
+          <Link
+            href="/roms"
+            className="min-h-[44px] inline-flex items-center gap-1 text-sm font-semibold text-[var(--accent-text)] hover:underline"
+          >
+            View all <ArrowRight className="w-4 h-4" />
+          </Link>
+        </div>
+        {latestItems.length === 0 ? (
+          <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-6 text-sm text-[var(--text-muted)]">
+            No builds found yet.{" "}
+            <Link href="/devices" className="text-[var(--accent-text)] font-medium hover:underline">
+              Browse supported devices →
             </Link>
           </div>
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-            {latestRoms.map((item) => (
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            {latestItems.map((item) => (
               <RomCard key={item.releaseId} item={item} />
             ))}
           </div>
-        </section>
-      )}
+        )}
+      </section>
 
-      {/* Value Pillars */}
-      <section className="grid grid-cols-1 md:grid-cols-3 gap-6">
-        <div className="rounded-2xl border border-slate-800 bg-[#121821] p-6 space-y-3">
-          <Smartphone className="w-7 h-7 text-emerald-400" />
-          <h2 className="text-lg font-bold text-white">Exact Codename Compatibility</h2>
-          <p className="text-sm text-slate-400 leading-relaxed">
-            Strict codename tracking (like <code className="text-emerald-300">veux</code> and{" "}
-            <code className="text-emerald-300">peux</code>) prevents flashing incompatible builds.
-          </p>
+      {/* Popular Devices */}
+      <section className="space-y-4">
+        <div className="flex items-center justify-between">
+          <h2 className="text-2xl font-bold text-[var(--text)]">Popular Devices</h2>
+          <Link
+            href="/devices"
+            className="min-h-[44px] inline-flex items-center gap-1 text-sm font-semibold text-[var(--accent-text)] hover:underline"
+          >
+            All devices <ArrowRight className="w-4 h-4" />
+          </Link>
         </div>
-
-        <div className="rounded-2xl border border-slate-800 bg-[#121821] p-6 space-y-3">
-          <ShieldCheck className="w-7 h-7 text-emerald-400" />
-          <h2 className="text-lg font-bold text-white">Original Links Only</h2>
-          <p className="text-sm text-slate-400 leading-relaxed">
-            We never mirror or modify ROM ZIPs. Every release links to the original maintainer source with verification timestamps and broken-link reporting.
-          </p>
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+          {popularDevices.map((d) => (
+            <Link
+              key={d.id}
+              href={`/devices/${d.codename}`}
+              className="min-h-[44px] rounded-xl border border-[var(--border)] bg-[var(--surface)] hover:border-[var(--accent)] p-4 flex items-center justify-between transition-colors"
+            >
+              <div>
+                <div className="font-semibold text-sm text-[var(--text)]">
+                  {d.name.toLowerCase().startsWith(d.brandName.toLowerCase())
+                    ? d.name
+                    : `${d.brandName} ${d.name}`}
+                </div>
+                <div className="text-xs text-[var(--text-muted)]">{d.codename}</div>
+              </div>
+              <span className="text-xs font-semibold px-2.5 py-1 rounded-full bg-[var(--surface-muted)] text-[var(--accent-text)]">
+                {d.romCount}
+              </span>
+            </Link>
+          ))}
         </div>
+      </section>
 
-        <div className="rounded-2xl border border-slate-800 bg-[#121821] p-6 space-y-3">
-          <Zap className="w-7 h-7 text-emerald-400" />
-          <h2 className="text-lg font-bold text-white">Track Full Release History</h2>
-          <p className="text-sm text-slate-400 leading-relaxed">
-            Inspect Android versions, GApps variants, known bugs, and firmware requirements, and keep historical &amp; discontinued builds accessible.
-          </p>
+      {/* Custom ROMs Directory Preview */}
+      <section className="space-y-4">
+        <div className="flex items-center justify-between">
+          <h2 className="text-2xl font-bold text-[var(--text)]">Custom ROMs</h2>
+          <Link
+            href="/custom-roms"
+            className="min-h-[44px] inline-flex items-center gap-1 text-sm font-semibold text-[var(--accent-text)] hover:underline"
+          >
+            All ROMs ({romRows.length}) <ArrowRight className="w-4 h-4" />
+          </Link>
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+          {topRoms.map((rom) => {
+            const initials = rom.name
+              .replace(/[^a-zA-Z0-9 ]/g, "")
+              .split(" ")
+              .filter(Boolean)
+              .slice(0, 2)
+              .map((w) => w[0]?.toUpperCase() ?? "")
+              .join("") || "RM";
+            return (
+              <Link
+                key={rom.id}
+                href={`/custom-roms#${rom.slug}`}
+                className="min-h-[44px] rounded-xl border border-[var(--border)] bg-[var(--surface)] hover:border-[var(--accent)] p-4 flex items-center justify-between gap-3 transition-colors"
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  <span className="w-10 h-10 rounded-xl bg-[var(--surface-muted)] border border-[var(--border)] text-[var(--accent-text)] font-bold text-sm flex items-center justify-center shrink-0">
+                    {initials}
+                  </span>
+                  <div className="min-w-0">
+                    <div className="font-semibold text-sm text-[var(--text)] truncate">{rom.name}</div>
+                    <div className="text-xs text-[var(--text-muted)]">
+                      {rom.deviceCount} device{rom.deviceCount === 1 ? "" : "s"}
+                    </div>
+                  </div>
+                </div>
+                <span className="text-[11px] font-medium uppercase px-2.5 py-0.5 rounded-full border border-[var(--border)] bg-[var(--surface-muted)] text-[var(--text-muted)] shrink-0">
+                  {rom.status}
+                </span>
+              </Link>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* Which ROM should I pick? */}
+      <RomPickerHelper projects={romRows} />
+
+      {/* Flashing Guides */}
+      <section className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-6 space-y-4">
+        <div className="flex items-center gap-2">
+          <BookOpen className="w-5 h-5 text-[var(--accent-text)]" />
+          <h2 className="text-xl font-bold text-[var(--text)]">Flashing Guides</h2>
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-sm">
+          {[
+            ["/guides/unlock-bootloader", "Unlock Bootloader"],
+            ["/guides/install-recovery", "Install Custom Recovery"],
+            ["/guides/flash-a-rom", "Flash a Custom ROM"],
+            ["/guides/gapps", "GApps vs Vanilla Guide"],
+          ].map(([href, label]) => (
+            <Link
+              key={href}
+              href={href}
+              className="min-h-[44px] rounded-xl border border-[var(--border)] bg-[var(--surface-muted)] hover:border-[var(--accent)] px-4 py-3 font-medium text-[var(--text)] flex items-center justify-between transition-colors"
+            >
+              <span>{label}</span>
+              <ArrowRight className="w-4 h-4 text-[var(--accent-text)]" />
+            </Link>
+          ))}
         </div>
       </section>
     </div>

@@ -1,15 +1,91 @@
 @import "tailwindcss";
 
 :root {
-  --bg-primary: #0b0f14;
-  --bg-surface: #121821;
-  --bg-elevated: #1a222d;
-  --border-subtle: #243040;
-  --accent-android: #34d399;
+  --bg: #f8fafc;
+  --surface: #ffffff;
+  --surface-muted: #f1f5f9;
+  --text: #0f172a;
+  --text-muted: #475569;
+  --border: #e2e8f0;
+  --accent: #0f9d8a;
+  --accent-hover: #0c8574;
+  --accent-fg: #ffffff;
+  --accent-text: #0d8574;
+  --radius-card: 0.75rem;
+  --radius-pill: 9999px;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #0b0f14;
+    --surface: #121821;
+    --surface-muted: #1a222d;
+    --text: #f1f5f9;
+    --text-muted: #94a3b8;
+    --border: #243040;
+    --accent: #0f9d8a;
+    --accent-hover: #14b8a6;
+    --accent-fg: #ffffff;
+    --accent-text: #2dd4bf;
+  }
+}
+
+:root[data-theme="dark"] {
+  --bg: #0b0f14;
+  --surface: #121821;
+  --surface-muted: #1a222d;
+  --text: #f1f5f9;
+  --text-muted: #94a3b8;
+  --border: #243040;
+  --accent: #0f9d8a;
+  --accent-hover: #14b8a6;
+  --accent-fg: #ffffff;
+  --accent-text: #2dd4bf;
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-muted: var(--surface-muted);
+  --color-text: var(--text);
+  --color-text-muted: var(--text-muted);
+  --color-border: var(--border);
+  --color-accent: var(--accent);
+  --color-accent-hover: var(--accent-hover);
+  --color-accent-fg: var(--accent-fg);
+  --color-accent-text: var(--accent-text);
+  --radius-card: var(--radius-card);
+  --radius-pill: var(--radius-pill);
+}
+
+html {
+  font-size: 16px;
 }
 
 body {
-  background-color: var(--bg-primary);
-  color: #e6edf3;
-  font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  background-color: var(--bg);
+  color: var(--text);
+  line-height: 1.6;
+  -webkit-font-smoothing: antialiased;
+}
+
+a:focus-visible,
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible,
+summary:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }

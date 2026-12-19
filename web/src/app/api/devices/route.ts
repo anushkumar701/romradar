@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/db";
 import { brands, devices, deviceRoms, romProjects } from "@/db/schema";
-import { eq, ilike, isNotNull, or, sql } from "drizzle-orm";
+import { eq, ilike, ne, or, sql } from "drizzle-orm";
 
 export async function GET(req: NextRequest) {
   const { searchParams } = new URL(req.url);
@@ -48,34 +48,64 @@ export async function GET(req: NextRequest) {
     slug: string;
     reason: string;
   }> = [];
-  if (searchParams.get("includeUnavailable") === "true" && rows.length > 0) {
-    const targetBrand = rows[0].brandName;
-    const limited = await db
-      .select({
-        id: romProjects.id,
-        name: romProjects.name,
-        slug: romProjects.slug,
-        supportedBrandsOnly: romProjects.supportedBrandsOnly,
-      })
-      .from(romProjects)
-      .where(isNotNull(romProjects.supportedBrandsOnly));
+  let notFoundRoms: Array<{
+    id: number;
+    name: string;
+    slug: string;
+    websiteUrl: string | null;
+  }> = [];
 
-    unavailableRoms = limited
-      .filter(
-        (r) =>
-          Array.isArray(r.supportedBrandsOnly) &&
-          r.supportedBrandsOnly.length > 0 &&
-          !r.supportedBrandsOnly.some(
-            (b) => b.toLowerCase() === targetBrand.toLowerCase()
-          )
-      )
-      .map((r) => ({
-        id: r.id,
-        name: r.name,
-        slug: r.slug,
-        reason: `${(r.supportedBrandsOnly ?? []).join(" / ")} devices only`,
-      }));
+  if (searchParams.get("includeUnavailable") === "true" && rows.length > 0) {
+    const targetDevice = rows[0];
+    const targetBrand = targetDevice.brandName;
+    const [allProjects, builtForDevice] = await Promise.all([
+      db
+        .select({
+          id: romProjects.id,
+          name: romProjects.name,
+          slug: romProjects.slug,
+          websiteUrl: romProjects.websiteUrl,
+          supportedBrandsOnly: romProjects.supportedBrandsOnly,
+        })
+        .from(romProjects)
+        .where(ne(romProjects.status, "candidate")),
+      db
+        .select({ romProjectId: deviceRoms.romProjectId })
+        .from(deviceRoms)
+        .where(eq(deviceRoms.deviceId, targetDevice.id)),
+    ]);
+
+    const builtSet = new Set(builtForDevice.map((b) => b.romProjectId));
+
+    for (const r of allProjects) {
+      const restricted =
+        Array.isArray(r.supportedBrandsOnly) &&
+        r.supportedBrandsOnly.length > 0 &&
+        !r.supportedBrandsOnly.some(
+          (b) => b.toLowerCase() === targetBrand.toLowerCase()
+        );
+      if (restricted) {
+        unavailableRoms.push({
+          id: r.id,
+          name: r.name,
+          slug: r.slug,
+          reason: `${(r.supportedBrandsOnly ?? []).join(" / ")} devices only`,
+        });
+      } else if (!builtSet.has(r.id)) {
+        notFoundRoms.push({
+          id: r.id,
+          name: r.name,
+          slug: r.slug,
+          websiteUrl: r.websiteUrl,
+        });
+      }
+    }
   }
 
-  return NextResponse.json({ devices: rows, brands: allBrands, unavailableRoms });
+  return NextResponse.json({
+    devices: rows,
+    brands: allBrands,
+    unavailableRoms,
+    notFoundRoms,
+  });
 }

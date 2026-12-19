@@ -1,0 +1,16 @@
+# Factual tags for the "Which ROM should I pick?" helper.
+# Allowed values: stability, features, privacy, battery
+rom_tags:
+  lineageos: [stability, battery, privacy]
+  grapheneos: [privacy, stability]
+  calyxos: [privacy, stability]
+  e-os: [privacy, stability]
+  iodeos: [privacy]
+  crdroid: [features]
+  evolution-x: [features]
+  derpfest: [features]
+  risingos: [features]
+  pixelos: [stability, battery]
+  voltageos: [stability, battery]
+  yaap: [stability, battery]
+  arrowos: [stability, battery]

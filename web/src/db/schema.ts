@@ -125,6 +125,7 @@ export const romProjects = pgTable("rom_projects", {
   websiteUrl: text("website_url"),
   status: text("status").default("active").notNull(), // active | candidate | discontinued | unknown
   supportedBrandsOnly: jsonb("supported_brands_only").$type<string[] | null>(),
+  tags: jsonb("tags").$type<string[] | null>(),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });
 
