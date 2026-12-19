@@ -7,12 +7,10 @@ import {
   CheckCircle2,
   AlertTriangle,
   ExternalLink,
-  GitCompare,
   Cpu,
   Image as ImageIcon,
 } from "lucide-react";
 import { isBookmarked, toggleBookmark } from "@/lib/bookmarks";
-import { getCompareIds, toggleCompareId } from "@/components/CompareFloatingBar";
 
 export interface RomCardItem {
   releaseId: number;
@@ -35,14 +33,9 @@ export interface RomCardItem {
 
 export function RomCard({ item }: { item: RomCardItem }) {
   const [saved, setSaved] = useState(false);
-  const [inCompare, setInCompare] = useState(false);
 
   useEffect(() => {
     setSaved(isBookmarked(item.releaseId));
-    setInCompare(getCompareIds().includes(item.releaseId));
-    const sync = () => setInCompare(getCompareIds().includes(item.releaseId));
-    window.addEventListener("romradar_compare_change", sync);
-    return () => window.removeEventListener("romradar_compare_change", sync);
   }, [item.releaseId]);
 
   const handleBookmark = (e: React.MouseEvent) => {
@@ -148,16 +141,6 @@ export function RomCard({ item }: { item: RomCardItem }) {
         </div>
 
         <div className="flex items-center gap-3">
-          <button
-            onClick={() => toggleCompareId(item.releaseId)}
-            aria-pressed={inCompare}
-            className={`flex items-center gap-1 transition cursor-pointer ${
-              inCompare ? "text-emerald-400 font-semibold" : "hover:text-emerald-300"
-            }`}
-          >
-            <GitCompare className="w-3.5 h-3.5" />
-            {inCompare ? "Added" : "Compare"}
-          </button>
           <Link
             href={`/roms/${item.releaseId}`}
             className="text-emerald-400 hover:text-emerald-300 font-medium flex items-center gap-1 transition"

@@ -133,9 +133,9 @@ export default function HomePage() {
 
         <div className="rounded-2xl border border-slate-800 bg-[#121821] p-6 space-y-3">
           <Zap className="w-7 h-7 text-emerald-400" />
-          <h2 className="text-lg font-bold text-white">Compare &amp; Track History</h2>
+          <h2 className="text-lg font-bold text-white">Track Full Release History</h2>
           <p className="text-sm text-slate-400 leading-relaxed">
-            Compare Android versions, GApps variants, known bugs, and firmware requirements side-by-side, and keep historical &amp; discontinued builds accessible.
+            Inspect Android versions, GApps variants, known bugs, and firmware requirements, and keep historical &amp; discontinued builds accessible.
           </p>
         </div>
       </section>

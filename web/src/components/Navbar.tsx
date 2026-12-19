@@ -6,7 +6,6 @@ import { useState } from "react";
 import {
   Smartphone,
   Layers,
-  GitCompare,
   Bookmark,
   Bell,
   PlusCircle,
@@ -18,7 +17,6 @@ import {
 const NAV_ITEMS = [
   { href: "/roms", label: "Explore ROMs", icon: Layers },
   { href: "/devices", label: "Devices", icon: Smartphone },
-  { href: "/compare", label: "Compare", icon: GitCompare },
   { href: "/bookmarks", label: "Bookmarks", icon: Bookmark },
   { href: "/subscribe", label: "Alerts", icon: Bell },
   { href: "/submit", label: "Submit", icon: PlusCircle },

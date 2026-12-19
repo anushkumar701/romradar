@@ -2,7 +2,6 @@ import type { Metadata } from "next";
 import { Analytics } from "@vercel/analytics/next";
 import "./globals.css";
 import { Navbar } from "@/components/Navbar";
-import { CompareFloatingBar } from "@/components/CompareFloatingBar";
 
 export const metadata: Metadata = {
   title: "ROMRadar — Android Custom ROM Discovery Platform",
@@ -23,7 +22,6 @@ export default function RootLayout({
         <main className="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
           {children}
         </main>
-        <CompareFloatingBar />
         <Analytics />
         <footer className="border-t border-slate-800/80 bg-[#0d1218] py-8 mt-16">
           <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-slate-400">
