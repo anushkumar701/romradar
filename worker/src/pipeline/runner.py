@@ -602,6 +602,19 @@ async def process_pipeline():
                             )
                 conn.commit()
 
+    # Rotating automatic device channel discovery slot (only if budget remains)
+    if not settings.dry_run and time.monotonic() < run_deadline - 60:
+        try:
+            from src.discovery import run_device_discovery_slot
+            with get_conn() as conn:
+                disc_res = await run_device_discovery_slot(conn, devices, rom_catalog, dry_run=False)
+                if disc_res:
+                    active_cnt = sum(1 for r in disc_res if r["result"].passed)
+                    log_automation(conn, run_id, "discovery", f"Evaluated {len(disc_res)} channels, activated {active_cnt}")
+                    conn.commit()
+        except Exception as e:
+            logger.warning("Device discovery slot error (non-fatal): %s", e)
+
     # Update source check timestamps, run cleanup job, and write heartbeat
     if not settings.dry_run:
         with get_conn() as conn:
