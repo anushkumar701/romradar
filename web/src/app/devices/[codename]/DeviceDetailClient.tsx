@@ -59,19 +59,13 @@ export default function DeviceDetailClient({
   const { codename } = use(params);
   const [deviceMeta, setDeviceMeta] = useState<DeviceMeta | null>(null);
   const [allReleases, setAllReleases] = useState<DeviceReleaseItem[]>([]);
-  const [unavailableRoms, setUnavailableRoms] = useState<
-    { id: number; name: string; slug: string; reason: string }[]
-  >([]);
-  const [notFoundRoms, setNotFoundRoms] = useState<
-    { id: number; name: string; slug: string; websiteUrl: string | null }[]
-  >([]);
   const [loading, setLoading] = useState(true);
   const [androidFilter, setAndroidFilter] = useState("");
   const [officialFilter, setOfficialFilter] = useState("");
   const [savedMap, setSavedMap] = useState<Record<number, boolean>>({});
 
   useEffect(() => {
-    fetch(`/api/devices?q=${encodeURIComponent(codename)}&includeUnavailable=true`)
+    fetch(`/api/devices?q=${encodeURIComponent(codename)}`)
       .then((r) => r.json())
       .then((d) => {
         const match = (d.devices ?? []).find(
@@ -80,8 +74,6 @@ export default function DeviceDetailClient({
             (x.aliases ?? []).some((a) => a.toLowerCase() === codename.toLowerCase())
         );
         if (match) setDeviceMeta(match);
-        setUnavailableRoms(d.unavailableRoms ?? []);
-        setNotFoundRoms(d.notFoundRoms ?? []);
       })
       .catch(() => {});
   }, [codename]);
@@ -434,55 +426,6 @@ export default function DeviceDetailClient({
             );
           })}
         </div>
-      )}
-
-      {/* Collapsed "Not found for this device yet" */}
-      {notFoundRoms.length > 0 && (
-        <details className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4 text-xs">
-          <summary className="cursor-pointer font-semibold text-[var(--text)] select-none">
-            Not found for this device yet ({notFoundRoms.length})
-          </summary>
-          <div className="mt-3 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
-            {notFoundRoms.map((r) => (
-              <div
-                key={r.id}
-                className="flex items-center justify-between rounded-lg bg-[var(--surface-muted)] px-3 py-2 border border-[var(--border)]"
-              >
-                <span className="font-medium text-[var(--text)]">{r.name}</span>
-                {r.websiteUrl && (
-                  <a
-                    href={r.websiteUrl}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="text-[var(--accent-text)] hover:underline"
-                  >
-                    Official site
-                  </a>
-                )}
-              </div>
-            ))}
-          </div>
-        </details>
-      )}
-
-      {/* Collapsed "Not available for this device" */}
-      {unavailableRoms.length > 0 && (
-        <details className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4 text-xs">
-          <summary className="cursor-pointer font-semibold text-[var(--text)] select-none">
-            Not available for this device ({unavailableRoms.length})
-          </summary>
-          <div className="mt-3 space-y-2">
-            {unavailableRoms.map((r) => (
-              <div
-                key={r.id}
-                className="flex items-center justify-between rounded-lg bg-[var(--surface-muted)] px-3 py-2 border border-[var(--border)]"
-              >
-                <span className="font-medium text-[var(--text)]">{r.name}</span>
-                <span className="text-[var(--text-muted)]">{r.reason}</span>
-              </div>
-            ))}
-          </div>
-        </details>
       )}
     </div>
   );
