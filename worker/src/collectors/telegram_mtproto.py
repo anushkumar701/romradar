@@ -1,0 +1,255 @@
+import asyncio
+import logging
+import re
+from datetime import timezone
+import httpx
+from bs4 import BeautifulSoup
+from telethon import TelegramClient
+from telethon.errors import FloodWaitError, ChannelPrivateError, UsernameInvalidError
+from telethon.sessions import StringSession
+
+from src.collectors.base import CollectedPost
+from src.config import settings
+
+logger = logging.getLogger(__name__)
+
+
+async def collect_telegram_public_preview(source: dict) -> list[CollectedPost]:
+    """
+    Fallback for public Telegram channels using Telegram's official public web preview
+    (https://t.me/s/<username>) when MTProto credentials are not yet configured.
+    Never accesses private channels.
+    """
+    ext_id = (source.get("external_id") or "").lstrip("@").strip()
+    if not ext_id:
+        m = re.search(r"t\.me/([a-zA-Z0-9_]+)", source.get("url", ""))
+        ext_id = m.group(1) if m else ""
+    if not ext_id:
+        return []
+
+    preview_url = f"https://t.me/s/{ext_id}"
+    posts: list[CollectedPost] = []
+    try:
+        async with httpx.AsyncClient(timeout=20.0, follow_redirects=True) as client:
+            resp = await client.get(preview_url, headers={"User-Agent": "ROMRadar-Collector/1.0"})
+            if resp.status_code != 200:
+                return []
+            soup = BeautifulSoup(resp.text, "html.parser")
+
+        for msg_wrap in soup.select(".tgme_widget_message"):
+            data_post = msg_wrap.get("data-post") or ""
+            msg_id = data_post.split("/")[-1] if "/" in data_post else ""
+            text_el = msg_wrap.select_one(".tgme_widget_message_text")
+            if not msg_id or not text_el:
+                continue
+
+            # Preserve hyperlinks inside Telegram message text
+            for a in text_el.find_all("a", href=True):
+                href = a["href"]
+                label = a.get_text(" ", strip=True)
+                if href.startswith("http") and href not in label:
+                    a.replace_with(f"{label} ({href})")
+
+            raw_text = text_el.get_text("\n", strip=True)
+            if not raw_text.strip():
+                continue
+
+            media_urls: list[str] = []
+            for photo_el in msg_wrap.select(".tgme_widget_message_photo_wrap"):
+                style = photo_el.get("style") or ""
+                m_img = re.search(r"url\(['\"]?(https?://[^'\")]+)['\"]?\)", style)
+                if m_img:
+                    media_urls.append(m_img.group(1))
+
+            posts.append(
+                CollectedPost(
+                    source_id=source["id"],
+                    external_post_id=msg_id,
+                    post_url=f"https://t.me/{ext_id}/{msg_id}",
+                    raw_text=raw_text,
+                    media_urls=media_urls,
+                )
+            )
+    except Exception as e:
+        logger.warning("Public Telegram preview failed for %s: %s", ext_id, e)
+
+    return posts[-settings.telegram_max_messages_per_source:]
+
+
+async def fetch_linked_screenshots(raw_text: str) -> list[str]:
+    """
+    Follows 'Screenshots (https://t.me/<channel>/<msg_id>)' links in ROM posts
+    and extracts attached screenshot image URLs from Telegram's public embed/preview.
+    """
+    matches = re.findall(
+        r"Screenshots[^\n]*?\((https?://t\.me/([a-zA-Z0-9_]+)/(\d+))\)",
+        raw_text,
+        re.I,
+    )
+    if not matches:
+        return []
+
+    urls: list[str] = []
+    seen: set[str] = set()
+    async with httpx.AsyncClient(timeout=15.0, follow_redirects=True) as client:
+        for _, channel, msg_id in matches[:2]:
+            try:
+                resp = await client.get(
+                    f"https://t.me/s/{channel}/{msg_id}",
+                    headers={"User-Agent": "ROMRadar-Collector/1.0"},
+                )
+                if resp.status_code == 200:
+                    soup = BeautifulSoup(resp.text, "html.parser")
+                    target_msg = soup.select_one(f".tgme_widget_message[data-post='{channel}/{msg_id}']")
+                    if target_msg:
+                        # If part of a Telegram grouped album, collect all photos in the album
+                        for el in target_msg.select(".tgme_widget_message_photo_wrap"):
+                            style = el.get("style") or ""
+                            m_img = re.search(r"url\(['\"]?(https?://[^'\")]+)['\"]?\)", style)
+                            if m_img and m_img.group(1) not in seen:
+                                seen.add(m_img.group(1))
+                                urls.append(m_img.group(1))
+                    # Also check consecutive album message IDs (msg_id+1 .. msg_id+6) if only 1 photo was on msg_id
+                    if len(urls) <= 1 and msg_id.isdigit():
+                        base_id = int(msg_id)
+                        for offset in range(1, 7):
+                            adj = soup.select_one(f".tgme_widget_message[data-post='{channel}/{base_id + offset}']")
+                            if not adj or adj.select_one(".tgme_widget_message_text"):
+                                break
+                            for el in adj.select(".tgme_widget_message_photo_wrap"):
+                                style = el.get("style") or ""
+                                m_img = re.search(r"url\(['\"]?(https?://[^'\")]+)['\"]?\)", style)
+                                if m_img and m_img.group(1) not in seen:
+                                    seen.add(m_img.group(1))
+                                    urls.append(m_img.group(1))
+                if len(urls) <= 1:
+                    emb = await client.get(
+                        f"https://t.me/{channel}/{msg_id}?embed=1",
+                        headers={"User-Agent": "ROMRadar-Collector/1.0"},
+                    )
+                    if emb.status_code == 200:
+                        esoup = BeautifulSoup(emb.text, "html.parser")
+                        for el in esoup.select(".tgme_widget_message_photo_wrap"):
+                            style = el.get("style") or ""
+                            m_img = re.search(r"url\(['\"]?(https?://[^'\")]+)['\"]?\)", style)
+                            if m_img and m_img.group(1) not in seen:
+                                seen.add(m_img.group(1))
+                                urls.append(m_img.group(1))
+            except Exception:
+                continue
+    return urls[:8]
+
+
+async def collect_telegram_source(
+    client: TelegramClient,
+    source: dict,
+    known_post_ids: list[str],
+) -> tuple[list[CollectedPost], list[str]]:
+    """
+    Incrementally polls a Telegram public channel/group or authorized private channel.
+    Returns (new_or_edited_posts, deleted_external_post_ids).
+    Never bypasses Telegram access controls; handles FloodWaitError respectfully.
+    """
+    target = source.get("external_id") or source.get("url")
+    if not target:
+        return [], []
+
+    last_msg_id = int(source["last_message_id"]) if source.get("last_message_id") else 0
+    posts: list[CollectedPost] = []
+    deleted_ids: list[str] = []
+
+    try:
+        entity = await client.get_entity(target)
+        username = getattr(entity, "username", None)
+
+        # 1. Fetch new messages since last_msg_id
+        async for msg in client.iter_messages(
+            entity,
+            min_id=last_msg_id,
+            limit=settings.telegram_max_messages_per_source,
+        ):
+            text = msg.message or ""
+            if not text.strip():
+                continue
+            post_url = (
+                f"https://t.me/{username}/{msg.id}"
+                if username
+                else source.get("url", "")
+            )
+            posts.append(
+                CollectedPost(
+                    source_id=source["id"],
+                    external_post_id=str(msg.id),
+                    post_url=post_url,
+                    raw_text=text,
+                    fetched_at=msg.date.astimezone(timezone.utc) if msg.date else None,
+                    edited_at=msg.edit_date.astimezone(timezone.utc) if msg.edit_date else None,
+                )
+            )
+
+        # 2. Check recent known posts for edits or deletions (up to 20 most recent)
+        recent_ids = [int(pid) for pid in known_post_ids[:20] if pid.isdigit()]
+        if recent_ids:
+            await asyncio.sleep(settings.telegram_delay_seconds)
+            fetched_map = {}
+            msgs = await client.get_messages(entity, ids=recent_ids)
+            for pid, m in zip(recent_ids, msgs):
+                if m is None:
+                    deleted_ids.append(str(pid))
+                else:
+                    fetched_map[pid] = m
+                    text = m.message or ""
+                    if m.edit_date and text.strip():
+                        post_url = (
+                            f"https://t.me/{username}/{m.id}"
+                            if username
+                            else source.get("url", "")
+                        )
+                        posts.append(
+                            CollectedPost(
+                                source_id=source["id"],
+                                external_post_id=str(m.id),
+                                post_url=post_url,
+                                raw_text=text,
+                                edited_at=m.edit_date.astimezone(timezone.utc),
+                            )
+                        )
+
+        await asyncio.sleep(settings.telegram_delay_seconds)
+    except FloodWaitError as e:
+        logger.warning("Telegram FloodWait for %s: %ss", target, e.seconds)
+        if e.seconds <= 30:
+            await asyncio.sleep(e.seconds + 1)
+    except (ChannelPrivateError, UsernameInvalidError) as e:
+        logger.warning("Cannot access Telegram source %s: %s", target, e)
+    except Exception as e:
+        logger.exception("Telegram collection error for %s: %s", target, e)
+
+    return posts, deleted_ids
+
+
+async def run_telegram_batch(sources: list[dict], known_posts_by_source: dict[int, list[str]]):
+    if not (settings.telegram_api_id and settings.telegram_api_hash and settings.telegram_session_string):
+        logger.info("Telegram MTProto not configured; using public web preview for public channels.")
+        all_posts: dict[int, list[CollectedPost]] = {}
+        for src in sources:
+            if src.get("type") == "telegram_channel":
+                all_posts[src["id"]] = await collect_telegram_public_preview(src)
+        return all_posts, {}
+
+    all_posts: dict[int, list[CollectedPost]] = {}
+    all_deleted: dict[int, list[str]] = {}
+
+    async with TelegramClient(
+        StringSession(settings.telegram_session_string),
+        settings.telegram_api_id,
+        settings.telegram_api_hash,
+    ) as client:
+        for src in sources:
+            posts, deleted = await collect_telegram_source(
+                client, src, known_posts_by_source.get(src["id"], [])
+            )
+            all_posts[src["id"]] = posts
+            all_deleted[src["id"]] = deleted
+
+    return all_posts, all_deleted

@@ -1,0 +1,272 @@
+import asyncio
+import json
+import logging
+import uuid
+
+from src.ai.extractor import ExtractedRelease, extract_release_info
+from src.ai.prefilter import should_process_post
+from src.collectors.github_releases import collect_github_releases
+from src.collectors.ota_json import collect_ota_json
+from src.collectors.rss_web import collect_rss_or_web
+from src.collectors.telegram_mtproto import fetch_linked_screenshots, run_telegram_batch
+from src.config import settings
+from src.db import (
+    ensure_device_rom,
+    ensure_rom_project,
+    fetch_active_sources,
+    fetch_all_devices,
+    fetch_known_post_ids,
+    get_conn,
+    get_existing_releases_for_device_rom,
+    get_source_post,
+    log_automation,
+    mark_source_checked,
+    mark_source_post_deleted,
+    upsert_discovered_source,
+)
+from src.pipeline.deduplicator import compute_content_hash, is_duplicate_release
+from src.pipeline.discovery import discover_candidate_sources
+from src.pipeline.notifier import dispatch_notifications
+from src.pipeline.verifier import calculate_confidence_and_status, verify_download_url
+
+logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
+logger = logging.getLogger(__name__)
+
+
+def match_device(codenames: list[str], devices: list[dict]) -> dict | None:
+    lower_codes = {c.lower().strip() for c in codenames if c}
+    for dev in devices:
+        dev_codes = {dev["codename"].lower()}
+        aliases = dev.get("aliases") or []
+        for a in aliases:
+            dev_codes.add(str(a).lower())
+        if lower_codes & dev_codes:
+            return dev
+    return None
+
+
+async def process_pipeline():
+    run_id = str(uuid.uuid4())[:8]
+    logger.info("Starting ROMRadar pipeline run %s (dry_run=%s)", run_id, settings.dry_run)
+
+    if not settings.database_url:
+        logger.warning("DATABASE_URL not set; exiting cleanly.")
+        return
+
+    with get_conn() as conn:
+        sources = fetch_active_sources(conn)
+        devices = fetch_all_devices(conn)
+        log_automation(conn, run_id, "collect", f"Starting run across {len(sources)} active sources")
+        conn.commit()
+
+    ota_sources = [s for s in sources if s["type"] == "ota_json"]
+    gh_sources = [s for s in sources if s["type"] == "github_repo"]
+    web_sources = [s for s in sources if s["type"] in ("sourceforge", "xda", "website")]
+    tg_sources = [s for s in sources if s["type"] in ("telegram_channel", "telegram_group")]
+
+    collected_posts = []
+
+    # PRIMARY: External sources first (OTA JSON -> GitHub -> SourceForge/XDA/Web)
+    for src in ota_sources:
+        collected_posts.extend(await collect_ota_json(src))
+
+    for src in gh_sources:
+        collected_posts.extend(await collect_github_releases(src))
+
+    for src in web_sources:
+        collected_posts.extend(await collect_rss_or_web(src))
+
+    # SECONDARY: Telegram channels/groups (merges with or enriches primary external releases)
+    if tg_sources:
+        with get_conn() as conn:
+            known_map = {s["id"]: fetch_known_post_ids(conn, s["id"]) for s in tg_sources}
+        tg_posts_by_src, tg_deleted_by_src = await run_telegram_batch(tg_sources, known_map)
+        with get_conn() as conn:
+            for sid, del_ids in tg_deleted_by_src.items():
+                for pid in del_ids:
+                    if not settings.dry_run:
+                        mark_source_post_deleted(conn, sid, pid)
+            for sid, posts in tg_posts_by_src.items():
+                collected_posts.extend(posts)
+            conn.commit()
+
+    source_map = {s["id"]: s for s in sources}
+    logger.info("Collected %d candidate posts", len(collected_posts))
+
+    for post in collected_posts:
+        src = source_map[post.source_id]
+        content_hash = compute_content_hash(post.raw_text)
+
+        with get_conn() as conn:
+            existing_post = get_source_post(conn, post.source_id, post.external_post_id)
+            if existing_post and existing_post["content_hash"] == content_hash:
+                continue  # Already processed unchanged post
+
+            # Auto-discover candidate sources
+            for cand in discover_candidate_sources(post.raw_text):
+                if not settings.dry_run:
+                    upsert_discovered_source(conn, cand)
+            conn.commit()
+
+        structured_data = (post.extra or {}).get("structured_release")
+        if structured_data:
+            extracted = ExtractedRelease.model_validate(structured_data)
+        else:
+            if not should_process_post(post.raw_text):
+                continue
+            extracted = await extract_release_info(post.raw_text, src["name"])
+        if not extracted or not extracted.is_rom_related:
+            continue
+
+        matched_dev = match_device(extracted.codenames, devices)
+        link_ok, link_note = await verify_download_url(extracted.download_url)
+        score, ver_status, notes = calculate_confidence_and_status(
+            extracted, matched_dev, src["reliability_score"], link_ok, link_note
+        )
+
+        if not post.media_urls:
+            post.media_urls = await fetch_linked_screenshots(post.raw_text)
+
+        if settings.dry_run:
+            logger.info("[DRY RUN] Extracted %s (%s) -> score=%d status=%s", extracted.rom_name, extracted.codenames, score, ver_status)
+            continue
+
+        with get_conn() as conn:
+            rom_id = ensure_rom_project(conn, extracted.rom_name or "Unknown ROM")
+            if matched_dev:
+                dr_id = ensure_device_rom(
+                    conn,
+                    matched_dev["id"],
+                    rom_id,
+                    extracted.official_status,
+                    extracted.codenames or [matched_dev["codename"]],
+                )
+            else:
+                # Fall back to first active device only for pending_review queue visibility, never auto_publish
+                ver_status = "pending_review"
+                dr_id = ensure_device_rom(
+                    conn, devices[0]["id"], rom_id, "unknown", extracted.codenames
+                )
+
+            existing_rels = get_existing_releases_for_device_rom(conn, dr_id)
+            dup_id = is_duplicate_release(
+                {
+                    "download_url": extracted.download_url,
+                    "build_date": extracted.build_date,
+                    "rom_version": extracted.rom_version,
+                    "variant": extracted.variant,
+                },
+                existing_rels,
+            )
+
+            if dup_id:
+                release_id = dup_id
+                with conn.cursor() as cur:
+                    cur.execute(
+                        "INSERT INTO release_history (release_id, change_type, diff_summary, actor) VALUES (%s, %s, %s, %s)",
+                        (release_id, "edited" if existing_post else "duplicate_merged", json.dumps({"source_id": src["id"]}), "worker"),
+                    )
+            else:
+                with conn.cursor() as cur:
+                    cur.execute(
+                        """
+                        INSERT INTO releases (
+                            device_rom_id, android_version, rom_version, build_date, variant,
+                            download_url, sha256, recovery_url, changelog_url, firmware_req,
+                            gapps_req, install_notes, changelog, known_bugs, kernel_info,
+                            selinux_status, screenshots, confidence_score, verification_status, verification_notes,
+                            is_latest, last_verified_at
+                        ) VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,false,NOW())
+                        RETURNING id
+                        """,
+                        (
+                            dr_id,
+                            extracted.android_version,
+                            extracted.rom_version,
+                            extracted.build_date,
+                            extracted.variant,
+                            extracted.download_url,
+                            extracted.sha256,
+                            extracted.recovery_url,
+                            extracted.changelog_url,
+                            extracted.firmware_req,
+                            extracted.gapps_req,
+                            extracted.install_notes,
+                            extracted.changelog,
+                            extracted.known_bugs,
+                            extracted.kernel_info,
+                            extracted.selinux_status,
+                            json.dumps(post.media_urls or []),
+                            score,
+                            ver_status,
+                            "; ".join(notes),
+                        ),
+                    )
+                    release_id = cur.fetchone()["id"]
+                    # Always mark only the newest build_date as is_latest = true
+                    cur.execute("UPDATE releases SET is_latest = false WHERE device_rom_id = %s", (dr_id,))
+                    cur.execute(
+                        """
+                        UPDATE releases SET is_latest = true
+                        WHERE id = (
+                            SELECT id FROM releases
+                            WHERE device_rom_id = %s
+                              AND verification_status IN ('auto_published', 'verified')
+                            ORDER BY COALESCE(build_date, '0000-00-00') DESC, release_date DESC
+                            LIMIT 1
+                        )
+                        """,
+                        (dr_id,),
+                    )
+
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    INSERT INTO source_posts (source_id, release_id, external_post_id, post_url, raw_text, content_hash, announcement_type, extracted_json, last_edited_at)
+                    VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
+                    ON CONFLICT (source_id, external_post_id) DO UPDATE SET
+                        raw_text = EXCLUDED.raw_text,
+                        content_hash = EXCLUDED.content_hash,
+                        extracted_json = EXCLUDED.extracted_json,
+                        last_edited_at = NOW()
+                    """,
+                    (
+                        src["id"],
+                        release_id,
+                        post.external_post_id,
+                        post.post_url,
+                        post.raw_text,
+                        content_hash,
+                        extracted.announcement_type,
+                        extracted.model_dump_json(),
+                        post.edited_at,
+                    ),
+                )
+
+            if ver_status == "auto_published" and not dup_id and matched_dev:
+                dispatch_notifications(
+                    conn,
+                    release_id,
+                    matched_dev["id"],
+                    rom_id,
+                    matched_dev["name"],
+                    extracted.rom_name or "Custom ROM",
+                    extracted.rom_version,
+                    extracted.android_version,
+                )
+
+            conn.commit()
+
+    # Update source check timestamps
+    if not settings.dry_run:
+        with get_conn() as conn:
+            for src in sources:
+                src_posts = [p for p in collected_posts if p.source_id == src["id"]]
+                max_id = max((p.external_post_id for p in src_posts if p.external_post_id.isdigit()), key=int, default=None)
+                mark_source_checked(conn, src["id"], max_id)
+            log_automation(conn, run_id, "publish", f"Completed run; processed {len(collected_posts)} posts")
+            conn.commit()
+
+
+if __name__ == "__main__":
+    asyncio.run(process_pipeline())

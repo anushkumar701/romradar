@@ -1,0 +1,27 @@
+# Dependencies
+node_modules/
+.pnp
+.pnp.js
+worker/.venv/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+
+# Next.js / Build
+web/.next/
+web/out/
+web/build/
+dist/
+
+# Environment & Secrets (NEVER commit secrets or Telegram sessions)
+.env
+.env.*
+!.env.example
+*.session
+*.session-journal
+
+# Logs & OS
+*.log
+.DS_Store
+Thumbs.db

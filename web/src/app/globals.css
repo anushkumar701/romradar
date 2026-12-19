@@ -1,0 +1,15 @@
+@import "tailwindcss";
+
+:root {
+  --bg-primary: #0b0f14;
+  --bg-surface: #121821;
+  --bg-elevated: #1a222d;
+  --border-subtle: #243040;
+  --accent-android: #34d399;
+}
+
+body {
+  background-color: var(--bg-primary);
+  color: #e6edf3;
+  font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+}
