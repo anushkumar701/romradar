@@ -244,9 +244,16 @@ async def collect_telegram_source(
 
         await asyncio.sleep(settings.telegram_delay_seconds)
     except FloodWaitError as e:
-        logger.warning("Telegram FloodWait for %s: %ss", target, e.seconds)
         if e.seconds <= 30:
+            logger.warning("Telegram FloodWait for %s: %ss (sleeping)", target, e.seconds)
             await asyncio.sleep(e.seconds + 1)
+        else:
+            logger.warning(
+                "Skipping Telegram channel %s for this run due to FloodWait %ss (>30s)",
+                target,
+                e.seconds,
+            )
+            return posts, deleted_ids
     except (ChannelPrivateError, UsernameInvalidError) as e:
         logger.warning("Cannot access Telegram source %s: %s", target, e)
     except Exception as e:
