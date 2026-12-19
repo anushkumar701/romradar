@@ -20,7 +20,14 @@ def slugify(value: str) -> str:
 
 def fetch_active_sources(conn) -> list[dict]:
     with conn.cursor() as cur:
-        cur.execute("SELECT * FROM sources WHERE is_active = true ORDER BY id ASC")
+        cur.execute(
+            """
+            SELECT * FROM sources
+            WHERE (is_active = true OR (consecutive_failures >= 5 AND next_retry_at <= NOW()))
+              AND (next_retry_at IS NULL OR next_retry_at <= NOW())
+            ORDER BY id ASC
+            """
+        )
         return cur.fetchall()
 
 
@@ -43,14 +50,47 @@ def mark_source_checked(conn, source_id: int, last_message_id: str | None = None
     with conn.cursor() as cur:
         if last_message_id:
             cur.execute(
-                "UPDATE sources SET last_checked_at = NOW(), last_message_id = %s WHERE id = %s",
+                """
+                UPDATE sources
+                SET last_checked_at = NOW(),
+                    last_message_id = %s,
+                    consecutive_failures = 0,
+                    next_retry_at = NULL,
+                    is_active = true
+                WHERE id = %s
+                """,
                 (last_message_id, source_id),
             )
         else:
             cur.execute(
-                "UPDATE sources SET last_checked_at = NOW() WHERE id = %s",
+                """
+                UPDATE sources
+                SET last_checked_at = NOW(),
+                    consecutive_failures = 0,
+                    next_retry_at = NULL,
+                    is_active = true
+                WHERE id = %s
+                """,
                 (source_id,),
             )
+
+
+def record_source_failure(conn, source_id: int):
+    with conn.cursor() as cur:
+        cur.execute(
+            """
+            UPDATE sources
+            SET consecutive_failures = COALESCE(consecutive_failures, 0) + 1,
+                is_active = CASE WHEN COALESCE(consecutive_failures, 0) + 1 >= 5 THEN false ELSE is_active END,
+                next_retry_at = CASE
+                    WHEN COALESCE(consecutive_failures, 0) + 1 >= 5
+                    THEN NOW() + (LEAST(POWER(2, COALESCE(consecutive_failures, 0) + 1 - 5), 7) * INTERVAL '1 day')
+                    ELSE next_retry_at
+                END
+            WHERE id = %s
+            """,
+            (source_id,),
+        )
 
 
 def get_source_post(conn, source_id: int, external_post_id: str) -> dict | None:
@@ -226,6 +266,67 @@ def cleanup_stale_candidates(conn) -> int:
             """
         )
         return cur.rowcount
+
+
+def run_cleanup_job(conn) -> dict[str, int]:
+    """
+    Periodic self-healing database cleanup with a size-aware guard (>350 MB).
+    """
+    stats: dict[str, int] = {}
+    with conn.cursor() as cur:
+        cur.execute("SELECT pg_database_size(current_database()) / (1024.0 * 1024.0) AS mb")
+        db_mb = float((cur.fetchone() or {}).get("mb") or 0.0)
+        aggressive = db_mb > 350.0
+
+        logs_days = 3 if aggressive else 14
+        held_days = 7 if aggressive else 30
+        raw_days = 14 if aggressive else 90
+        reports_days = 14 if aggressive else 90
+
+        cur.execute(
+            f"DELETE FROM automation_logs WHERE created_at < NOW() - INTERVAL '{logs_days} days'"
+        )
+        stats["automation_logs"] = cur.rowcount
+
+        cur.execute(
+            f"DELETE FROM releases WHERE verification_status = 'held' AND created_at < NOW() - INTERVAL '{held_days} days'"
+        )
+        stats["held_releases"] = cur.rowcount
+
+        cur.execute(
+            f"""
+            UPDATE source_posts sp
+            SET raw_text = NULL
+            FROM releases r
+            WHERE sp.release_id = r.id
+              AND r.verification_status IN ('auto_published', 'verified')
+              AND sp.raw_text IS NOT NULL
+              AND sp.created_at < NOW() - INTERVAL '{raw_days} days'
+            """
+        )
+        stats["pruned_raw_text"] = cur.rowcount
+
+        cur.execute(
+            f"DELETE FROM broken_link_reports WHERE status != 'open' AND created_at < NOW() - INTERVAL '{reports_days} days'"
+        )
+        stats["closed_reports"] = cur.rowcount
+
+        cur.execute(
+            "DELETE FROM rate_limits WHERE window_start < NOW() - INTERVAL '1 day'"
+        )
+        stats["rate_limits"] = cur.rowcount
+
+        cur.execute(
+            """
+            UPDATE submissions
+            SET status = 'rejected'
+            WHERE status = 'pending' AND created_at < NOW() - INTERVAL '14 days'
+            """
+        )
+        stats["auto_rejected_submissions"] = cur.rowcount
+
+    stats["stale_candidates"] = cleanup_stale_candidates(conn)
+    return stats
 
 
 def resolve_or_create_rom_project(

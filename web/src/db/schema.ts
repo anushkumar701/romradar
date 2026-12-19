@@ -38,6 +38,8 @@ export const verificationStatusEnum = pgEnum("verification_status", [
   "pending_review",
   "verified",
   "rejected",
+  "held",
+  "hidden_dead",
 ]);
 
 export const sourceTypeEnum = pgEnum("source_type", [
@@ -60,6 +62,8 @@ export const reportStatusEnum = pgEnum("report_status", [
   "open",
   "resolved",
   "dismissed",
+  "confirmed_dead",
+  "link_working",
 ]);
 
 export const submissionStatusEnum = pgEnum("submission_status", [

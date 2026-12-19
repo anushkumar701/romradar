@@ -25,7 +25,9 @@ from src.db import (
     log_automation,
     mark_source_checked,
     mark_source_post_deleted,
+    record_source_failure,
     resolve_or_create_rom_project,
+    run_cleanup_job,
     upsert_discovered_source,
 )
 from src.pipeline.deduplicator import compute_content_hash, is_duplicate_release
@@ -103,31 +105,47 @@ async def process_pipeline():
     tg_sources = [s for s in sources if s["type"] in ("telegram_channel", "telegram_group")]
 
     collected_posts = []
+    failed_source_ids: set[int] = set()
 
     # PRIMARY: External sources first (OTA JSON -> GitHub -> SourceForge/XDA/Web)
     ota_sources.sort(key=lambda s: str(s.get("last_checked_at") or ""))
     for src in ota_sources:
-        collected_posts.extend(await collect_ota_source(src))
+        try:
+            collected_posts.extend(await collect_ota_source(src))
+        except Exception as e:
+            logger.warning("OTA source %s failed: %s", src.get("id"), e)
+            failed_source_ids.add(src["id"])
 
     for src in gh_sources:
-        collected_posts.extend(await collect_github_releases(src))
+        try:
+            collected_posts.extend(await collect_github_releases(src))
+        except Exception as e:
+            logger.warning("GitHub source %s failed: %s", src.get("id"), e)
+            failed_source_ids.add(src["id"])
 
     for src in web_sources:
-        collected_posts.extend(await collect_rss_or_web(src))
+        try:
+            collected_posts.extend(await collect_rss_or_web(src))
+        except Exception as e:
+            logger.warning("Web source %s failed: %s", src.get("id"), e)
+            failed_source_ids.add(src["id"])
 
-    # SECONDARY: Telegram channels/groups (merges with or enriches primary external releases)
+    # SECONDARY: Telegram channels/groups (isolated so a failing session never blocks OTA/GitHub/Web)
     if tg_sources:
-        with get_conn() as conn:
-            known_map = {s["id"]: fetch_known_post_ids(conn, s["id"]) for s in tg_sources}
-        tg_posts_by_src, tg_deleted_by_src = await run_telegram_batch(tg_sources, known_map)
-        with get_conn() as conn:
-            for sid, del_ids in tg_deleted_by_src.items():
-                for pid in del_ids:
-                    if not settings.dry_run:
-                        mark_source_post_deleted(conn, sid, pid)
-            for sid, posts in tg_posts_by_src.items():
-                collected_posts.extend(posts)
-            conn.commit()
+        try:
+            with get_conn() as conn:
+                known_map = {s["id"]: fetch_known_post_ids(conn, s["id"]) for s in tg_sources}
+            tg_posts_by_src, tg_deleted_by_src = await run_telegram_batch(tg_sources, known_map)
+            with get_conn() as conn:
+                for sid, del_ids in tg_deleted_by_src.items():
+                    for pid in del_ids:
+                        if not settings.dry_run:
+                            mark_source_post_deleted(conn, sid, pid)
+                for sid, posts in tg_posts_by_src.items():
+                    collected_posts.extend(posts)
+                conn.commit()
+        except Exception as e:
+            logger.error("Telegram batch failed (external sources unaffected): %s", e)
 
     source_map = {s["id"]: s for s in sources}
     # Interleave posts round-robin by source_id so no channel or device is ever starved
@@ -291,6 +309,38 @@ async def process_pipeline():
                             (json.dumps(post.media_urls), release_id),
                         )
                     cur.execute(
+                        """
+                        SELECT r.verification_status,
+                               EXISTS(
+                                   SELECT 1 FROM source_posts sp
+                                   WHERE sp.release_id = r.id AND sp.source_id != %s
+                               ) AS has_other_source
+                        FROM releases r
+                        WHERE r.id = %s
+                        """,
+                        (src["id"], release_id),
+                    )
+                    rel_row = cur.fetchone()
+                    if rel_row and rel_row["verification_status"] == "held" and rel_row["has_other_source"]:
+                        cur.execute(
+                            "UPDATE releases SET verification_status = 'auto_published' WHERE id = %s",
+                            (release_id,),
+                        )
+                        cur.execute("UPDATE releases SET is_latest = false WHERE device_rom_id = %s", (dr_id,))
+                        cur.execute(
+                            """
+                            UPDATE releases SET is_latest = true
+                            WHERE id = (
+                                SELECT id FROM releases
+                                WHERE device_rom_id = %s
+                                  AND verification_status IN ('auto_published', 'verified')
+                                ORDER BY COALESCE(build_date, '0000-00-00') DESC, release_date DESC
+                                LIMIT 1
+                            )
+                            """,
+                            (dr_id,),
+                        )
+                    cur.execute(
                         "INSERT INTO release_history (release_id, change_type, diff_summary, actor) VALUES (%s, %s, %s, %s)",
                         (release_id, "edited" if existing_post else "duplicate_merged", json.dumps({"source_id": src["id"]}), "worker"),
                     )
@@ -394,16 +444,16 @@ async def process_pipeline():
 
             conn.commit()
 
-    # Re-verify the 40 oldest-checked links per run (only mark dead after 2 consecutive failures)
+    # Re-verify the 40 oldest-checked links per run (hide after 2 consecutive dead checks, auto-restore when alive)
     if not settings.dry_run:
         with get_conn() as conn:
             with conn.cursor() as cur:
                 cur.execute(
                     """
-                    SELECT id, download_url, dead_strikes
+                    SELECT id, device_rom_id, download_url, dead_strikes, verification_status
                     FROM releases
                     WHERE download_url IS NOT NULL
-                      AND verification_status IN ('auto_published', 'verified')
+                      AND verification_status IN ('auto_published', 'verified', 'hidden_dead')
                     ORDER BY link_checked_at ASC NULLS FIRST, id ASC
                     LIMIT 40
                     """
@@ -415,6 +465,11 @@ async def process_pipeline():
             ok, _ = await verify_download_url(row["download_url"])
             new_strikes = 0 if ok else int(row["dead_strikes"] or 0) + 1
             new_status = "ok" if ok else ("dead" if new_strikes >= 2 else "warning")
+            new_ver_status = row["verification_status"]
+            if not ok and new_strikes >= 2:
+                new_ver_status = "hidden_dead"
+            elif ok and row["verification_status"] == "hidden_dead":
+                new_ver_status = "auto_published"
             with get_conn() as conn:
                 with conn.cursor() as cur:
                     cur.execute(
@@ -422,21 +477,41 @@ async def process_pipeline():
                         UPDATE releases
                         SET link_checked_at = NOW(),
                             link_status = %s,
-                            dead_strikes = %s
+                            dead_strikes = %s,
+                            verification_status = %s
                         WHERE id = %s
                         """,
-                        (new_status, new_strikes, row["id"]),
+                        (new_status, new_strikes, new_ver_status, row["id"]),
                     )
+                    if new_ver_status != row["verification_status"]:
+                        cur.execute("UPDATE releases SET is_latest = false WHERE device_rom_id = %s", (row["device_rom_id"],))
+                        cur.execute(
+                            """
+                            UPDATE releases SET is_latest = true
+                            WHERE id = (
+                                SELECT id FROM releases
+                                WHERE device_rom_id = %s
+                                  AND verification_status IN ('auto_published', 'verified')
+                                ORDER BY COALESCE(build_date, '0000-00-00') DESC, release_date DESC
+                                LIMIT 1
+                            )
+                            """,
+                            (row["device_rom_id"],),
+                        )
                 conn.commit()
 
-    # Update source check timestamps
+    # Update source check timestamps, run cleanup job, and write heartbeat
     if not settings.dry_run:
         with get_conn() as conn:
             for src in sources:
-                src_posts = [p for p in collected_posts if p.source_id == src["id"]]
-                max_id = max((p.external_post_id for p in src_posts if p.external_post_id.isdigit()), key=int, default=None)
-                mark_source_checked(conn, src["id"], max_id)
-            log_automation(conn, run_id, "publish", f"Completed run; processed {len(collected_posts)} posts")
+                if src["id"] in failed_source_ids:
+                    record_source_failure(conn, src["id"])
+                else:
+                    src_posts = [p for p in collected_posts if p.source_id == src["id"]]
+                    max_id = max((p.external_post_id for p in src_posts if p.external_post_id.isdigit()), key=int, default=None)
+                    mark_source_checked(conn, src["id"], max_id)
+            cleanup_stats = run_cleanup_job(conn)
+            log_automation(conn, run_id, "publish", f"Completed run; processed {len(collected_posts)} posts; cleanup={cleanup_stats}")
             log_automation(conn, run_id, "heartbeat", f"Success heartbeat; processed {processed_count} posts")
             conn.commit()
 

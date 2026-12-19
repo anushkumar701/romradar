@@ -56,12 +56,12 @@ async def verify_download_url(url: str | None) -> tuple[bool, str]:
             if resp.status_code < 400:
                 return True, f"HTTP {resp.status_code} OK"
             # Some hosts disallow HEAD; try ranged GET
-            if resp.status_code in (403, 405):
+            if resp.status_code in (401, 403, 405):
                 get_resp = await client.get(
                     url, headers={"Range": "bytes=0-0", "User-Agent": "ROMRadar-Verifier/1.0"}
                 )
-                if get_resp.status_code < 400:
-                    return True, f"HTTP {get_resp.status_code} OK"
+                if get_resp.status_code < 400 or get_resp.status_code in (401, 403, 405):
+                    return True, f"HTTP {get_resp.status_code} (not dead)"
             if any(host in domain for host in HEAD_RESTRICTED_ROM_HOSTS):
                 return True, f"Known ROM host ({domain}; HEAD returned {resp.status_code})"
             return False, f"HTTP {resp.status_code}"
@@ -81,10 +81,10 @@ def calculate_confidence_and_status(
 ) -> tuple[int, str, list[str]]:
     """
     Scores extracted ROM info (0-100) and decides publishing policy:
-    - Auto-publish requires score >= 60, matched_device, link_ok,
+    - Auto-publish requires matched_device, link_ok,
       codename_status in ('verified', 'source_mapped'),
       android_version, and (build_date or rom_version).
-    - Anything else -> pending_review.
+    - Anything else -> held (hidden; auto-publishes if a 2nd source confirms or ages out at 30d).
     """
     score = 0
     notes: list[str] = []
@@ -124,15 +124,15 @@ def calculate_confidence_and_status(
     score = max(0, min(100, score))
 
     if extracted.announcement_type == "discontinued":
-        return score, "pending_review", notes + ["Discontinued notice requires admin confirmation"]
+        return score, "held", notes + ["Discontinued notice held"]
 
     if codename_status not in ("verified", "source_mapped"):
-        return score, "pending_review", notes + [f"Codename status is {codename_status}"]
+        return score, "held", notes + [f"Codename status is {codename_status}"]
 
     if not extracted.android_version or not (extracted.build_date or extracted.rom_version):
-        return score, "pending_review", notes + ["Missing android_version or build_date/rom_version"]
+        return score, "held", notes + ["Missing android_version or build_date/rom_version"]
 
-    if score >= 60 and matched_device and link_ok:
+    if matched_device and link_ok:
         return score, "auto_published", notes
 
-    return score, "pending_review", notes
+    return score, "held", notes

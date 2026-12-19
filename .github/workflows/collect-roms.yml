@@ -57,15 +57,28 @@ jobs:
           DRY_RUN: ${{ github.event.inputs.dry_run || 'false' }}
         run: python -m src.pipeline.runner
 
-      - name: Send Telegram alert on failure
-        if: failure()
+      - name: Send Telegram alert if no success in 24h
+        if: always()
+        working-directory: worker
         env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
           ALERT_BOT_TOKEN: ${{ secrets.ALERT_BOT_TOKEN }}
           ALERT_CHAT_ID: ${{ secrets.ALERT_CHAT_ID }}
         run: |
           if [ -n "$ALERT_BOT_TOKEN" ] && [ -n "$ALERT_CHAT_ID" ]; then
-            curl -sS -X POST "https://api.telegram.org/bot${ALERT_BOT_TOKEN}/sendMessage" \
-              -d "chat_id=${ALERT_CHAT_ID}" \
-              --data-urlencode "text=ROMRadar collector run failed: https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}" \
-              || true
+            python - <<'PY'
+          import os, psycopg, urllib.request, urllib.parse
+          with psycopg.connect(os.environ["DATABASE_URL"]) as conn:
+              with conn.cursor() as cur:
+                  cur.execute("SELECT COUNT(*) FROM automation_logs WHERE stage = 'heartbeat' AND created_at > NOW() - INTERVAL '24 hours'")
+                  ok_24h = cur.fetchone()[0] > 0
+                  cur.execute("SELECT COUNT(*) FROM automation_logs WHERE stage = 'alert_24h' AND created_at > NOW() - INTERVAL '24 hours'")
+                  already_sent = cur.fetchone()[0] > 0
+                  if not ok_24h and not already_sent:
+                      msg = f"ROMRadar alert: no successful collection in the last 24 hours. Run: https://github.com/{os.environ.get('GITHUB_REPOSITORY','')}/actions/runs/{os.environ.get('GITHUB_RUN_ID','')}"
+                      data = urllib.parse.urlencode({"chat_id": os.environ["ALERT_CHAT_ID"], "text": msg}).encode()
+                      urllib.request.urlopen(f"https://api.telegram.org/bot{os.environ['ALERT_BOT_TOKEN']}/sendMessage", data=data, timeout=10)
+                      cur.execute("INSERT INTO automation_logs (run_id, stage, status, message) VALUES ('alert-24h', 'alert_24h', 'warning', 'Sent 24h no-success Telegram alert')")
+                      conn.commit()
+          PY
           fi

@@ -84,9 +84,9 @@ def test_confidence_scoring_and_official_guard():
     assert score >= 80
     assert status == "auto_published"
 
-    # Unverified link -> pending_review
+    # Unverified link -> held
     score2, status2, _ = calculate_confidence_and_status(ext, device, 90, False, "HTTP 404")
-    assert status2 == "pending_review"
+    assert status2 == "held"
 
 
 def test_structured_fallback_ignores_img_and_extracts_version():
@@ -150,9 +150,9 @@ def test_verify_codename_stone_vs_moonstone_and_multidevice_unproven():
         download_url="https://sourceforge.net/projects/evolution-x/files/rom.zip",
     )
     _, pub_status, _ = calculate_confidence_and_status(ext, marble, 90, True, "HTTP 200 OK", codename_status=st_unp)
-    assert pub_status == "pending_review"
+    assert pub_status == "held"
 
-    # Missing android_version -> pending_review even when codename is verified
+    # Missing android_version -> held even when codename is verified
     ext_no_android = ExtractedRelease(
         is_rom_related=True,
         announcement_type="new_release",
@@ -163,7 +163,7 @@ def test_verify_codename_stone_vs_moonstone_and_multidevice_unproven():
         download_url="https://sourceforge.net/projects/evolution-x/files/marble/rom.zip",
     )
     _, pub_status2, _ = calculate_confidence_and_status(ext_no_android, marble, 90, True, "HTTP 200 OK", codename_status="verified")
-    assert pub_status2 == "pending_review"
+    assert pub_status2 == "held"
 
 
 def test_structured_fallback_detects_multiple_devices():
