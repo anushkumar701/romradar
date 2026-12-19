@@ -92,6 +92,8 @@ export const devices = pgTable(
     name: text("name").notNull(), // e.g., "POCO X4 Pro 5G"
     codename: text("codename").notNull().unique(), // e.g., "veux"
     aliases: jsonb("aliases").$type<string[]>().default([]).notNull(), // e.g., ["peux"]
+    marketingNames: jsonb("marketing_names").$type<string[]>().default([]).notNull(),
+    preflash: jsonb("preflash").$type<string[]>().default([]).notNull(),
     unifiedGroupId: text("unified_group_id"), // e.g., "veux-peux-unified"
     soc: text("soc"),
     displayInfo: text("display_info"),

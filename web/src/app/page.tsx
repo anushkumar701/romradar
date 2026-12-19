@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { Search, Smartphone, ShieldCheck, Zap, ArrowRight } from "lucide-react";
 import { RomCard, RomCardItem } from "@/components/RomCard";
+import { PhoneFinder } from "@/components/PhoneFinder";
 
 export default function HomePage() {
   const [latestRoms, setLatestRoms] = useState<RomCardItem[]>([]);
@@ -49,6 +50,8 @@ export default function HomePage() {
               Search ROMs
             </button>
           </form>
+
+          <PhoneFinder />
 
           <div className="flex flex-wrap items-center gap-2 text-xs text-slate-400 pt-1">
             <span>Popular Devices:</span>

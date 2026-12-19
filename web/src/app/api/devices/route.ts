@@ -14,6 +14,8 @@ export async function GET(req: NextRequest) {
       name: devices.name,
       codename: devices.codename,
       aliases: devices.aliases,
+      marketingNames: devices.marketingNames,
+      preflash: devices.preflash,
       unifiedGroupId: devices.unifiedGroupId,
       soc: devices.soc,
       displayInfo: devices.displayInfo,
