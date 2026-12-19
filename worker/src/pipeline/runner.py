@@ -12,18 +12,20 @@ from src.collectors.rss_web import collect_rss_or_web
 from src.collectors.telegram_mtproto import fetch_linked_screenshots, run_telegram_batch
 from src.config import settings
 from src.db import (
+    cleanup_stale_candidates,
     ensure_brand_and_device,
     ensure_device_rom,
-    ensure_rom_project,
     fetch_active_sources,
     fetch_all_devices,
     fetch_known_post_ids,
+    fetch_rom_catalog,
     get_conn,
     get_existing_releases_for_device_rom,
     get_source_post,
     log_automation,
     mark_source_checked,
     mark_source_post_deleted,
+    resolve_or_create_rom_project,
     upsert_discovered_source,
 )
 from src.pipeline.deduplicator import compute_content_hash, is_duplicate_release
@@ -88,9 +90,13 @@ async def process_pipeline():
     with get_conn() as conn:
         if not settings.dry_run:
             sync_devices_from_yaml(conn)
+            deleted_cands = cleanup_stale_candidates(conn)
+            if deleted_cands:
+                logger.info("Cleaned up %d stale candidate ROM projects (>45d)", deleted_cands)
             conn.commit()
         sources = fetch_active_sources(conn)
         devices = fetch_all_devices(conn)
+        rom_catalog = fetch_rom_catalog(conn)
         log_automation(conn, run_id, "collect", f"Starting run across {len(sources)} active sources")
         conn.commit()
 
@@ -170,7 +176,9 @@ async def process_pipeline():
             if not should_process_post(post.raw_text):
                 continue
             known_codes = [c for d in devices for c in [d["codename"], *(d.get("aliases") or [])] if c]
-            extracted = await extract_release_info(post.raw_text, src["name"], known_codenames=known_codes)
+            extracted = await extract_release_info(
+                post.raw_text, src["name"], known_codenames=known_codes, known_roms=rom_catalog
+            )
         if not extracted or not extracted.is_rom_related:
             continue
 
@@ -218,7 +226,17 @@ async def process_pipeline():
                         extracted, matched_dev, src["reliability_score"], link_ok, link_note, codename_status=codename_status
                     )
 
-            rom_id = ensure_rom_project(conn, extracted.rom_name or "Unknown ROM")
+            rom_id = resolve_or_create_rom_project(
+                conn,
+                extracted.rom_name or "Unknown ROM",
+                rom_catalog,
+                src,
+                codename_status,
+                dl_url,
+            )
+            if not rom_id:
+                logger.debug("Skipping unrecognized/unconfirmed ROM %r from %s", extracted.rom_name, src["name"])
+                continue
             if not post.media_urls:
                 rom_key = (extracted.rom_name or "").strip().lower()
                 if rom_key in OFFICIAL_ROM_SCREENSHOTS:

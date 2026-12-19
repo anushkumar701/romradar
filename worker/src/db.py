@@ -183,6 +183,134 @@ def ensure_brand_and_device(conn, device_name: str | None, codename: str | None)
         return cur.fetchone()
 
 
+ALLOWLISTED_ROM_HOSTS = (
+    "sourceforge.net",
+    "github.com",
+    "download.lineageos.org",
+    "releases.grapheneos.org",
+    "drive.google.com",
+    "pixeldrain.com",
+    "crdroid.net",
+    "evolution-x.org",
+    "pixelos.net",
+    "t.me",
+)
+
+
+def normalize_rom_token(name: str) -> str:
+    return re.sub(r"[^a-z0-9]", "", name.lower())
+
+
+def fetch_rom_catalog(conn) -> list[dict]:
+    with conn.cursor() as cur:
+        cur.execute(
+            """
+            SELECT p.id, p.name, p.slug, p.status,
+                   COALESCE(array_agg(a.alias) FILTER (WHERE a.alias IS NOT NULL), '{}') AS aliases
+            FROM rom_projects p
+            LEFT JOIN rom_aliases a ON a.rom_project_id = p.id
+            GROUP BY p.id
+            ORDER BY p.id ASC
+            """
+        )
+        return cur.fetchall()
+
+
+def cleanup_stale_candidates(conn) -> int:
+    with conn.cursor() as cur:
+        cur.execute(
+            """
+            DELETE FROM rom_projects
+            WHERE status = 'candidate'
+              AND created_at < NOW() - INTERVAL '45 days'
+            """
+        )
+        return cur.rowcount
+
+
+def resolve_or_create_rom_project(
+    conn,
+    rom_name: str,
+    rom_catalog: list[dict],
+    source: dict,
+    codename_status: str,
+    download_url: str | None,
+) -> int | None:
+    norm_target = normalize_rom_token(rom_name)
+    if not norm_target:
+        return None
+
+    matched = None
+    for proj in rom_catalog:
+        if normalize_rom_token(proj["name"]) == norm_target or normalize_rom_token(proj["slug"]) == norm_target:
+            matched = proj
+            break
+        for al in proj.get("aliases") or []:
+            if normalize_rom_token(al) == norm_target:
+                matched = proj
+                break
+        if matched:
+            break
+
+    if matched:
+        if matched["status"] == "candidate":
+            is_official_ota = source.get("type") == "ota_json"
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    SELECT count(DISTINCT sp.source_id) AS cnt
+                    FROM source_posts sp
+                    JOIN releases rel ON sp.release_id = rel.id
+                    JOIN device_roms dr ON rel.device_rom_id = dr.id
+                    WHERE dr.rom_project_id = %s AND sp.source_id != %s
+                    """,
+                    (matched["id"], source["id"]),
+                )
+                other_sources = cur.fetchone()["cnt"]
+                if is_official_ota or other_sources >= 1:
+                    cur.execute(
+                        "UPDATE rom_projects SET status = 'active' WHERE id = %s",
+                        (matched["id"],),
+                    )
+                    matched["status"] = "active"
+        return matched["id"]
+
+    # Self-discovery: create candidate only if official-looking source + allowlisted download host + proven codename
+    if codename_status not in ("verified", "source_mapped") or not download_url:
+        return None
+    dl_low = download_url.lower()
+    if not any(h in dl_low for h in ALLOWLISTED_ROM_HOSTS):
+        return None
+    src_surface = normalize_rom_token(f"{source.get('name', '')} {source.get('url', '')}")
+    if source.get("type") not in ("telegram_channel", "github_repo", "sourceforge", "ota_json") or norm_target not in src_surface:
+        return None
+
+    slug = slugify(rom_name)
+    with conn.cursor() as cur:
+        cur.execute(
+            """
+            INSERT INTO rom_projects (name, slug, status)
+            VALUES (%s, %s, 'candidate')
+            ON CONFLICT (slug) DO NOTHING
+            RETURNING id
+            """,
+            (rom_name.strip(), slug),
+        )
+        row = cur.fetchone()
+        if not row:
+            cur.execute("SELECT id FROM rom_projects WHERE slug = %s", (slug,))
+            row = cur.fetchone()
+        rom_id = row["id"]
+        cur.execute(
+            "INSERT INTO rom_aliases (rom_project_id, alias, normalized) VALUES (%s, %s, %s) ON CONFLICT (normalized) DO NOTHING",
+            (rom_id, rom_name.strip(), norm_target),
+        )
+        rom_catalog.append(
+            {"id": rom_id, "name": rom_name.strip(), "slug": slug, "status": "candidate", "aliases": [rom_name.strip()]}
+        )
+        return rom_id
+
+
 def ensure_rom_project(conn, rom_name: str) -> int:
     slug = slugify(rom_name)
     with conn.cursor() as cur:

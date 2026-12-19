@@ -60,11 +60,13 @@ STRICT RULES:
 1. NEVER invent or guess missing fields. If a field is not explicitly present, return null (or "unknown" for enums).
 2. Never label a build "official" unless the post or official source clearly states Official.
 3. Extract exact device codenames in lowercase (e.g. "veux", "peux") only if mentioned.
-4. Keep download_url, recovery_url, changelog_url strictly as exact URLs from the text.
+4. Keep download_url, recovery_url, changelog_url strictly as exact URLs from the text. Never invent a website URL.
 """
 
 
-async def extract_with_gemini(raw_text: str, source_name: str) -> ExtractedRelease | None:
+async def extract_with_gemini(
+    raw_text: str, source_name: str, rom_hint: str = ""
+) -> ExtractedRelease | None:
     if not settings.gemini_api_key:
         return None
     try:
@@ -72,9 +74,10 @@ async def extract_with_gemini(raw_text: str, source_name: str) -> ExtractedRelea
         from google.genai import types
 
         client = genai.Client(api_key=settings.gemini_api_key)
+        prompt = f"Source: {source_name}\n{rom_hint}\nPost:\n{raw_text[:6000]}"
         response = client.models.generate_content(
             model="gemini-2.5-flash",
-            contents=f"Source: {source_name}\n\nPost:\n{raw_text[:6000]}",
+            contents=prompt,
             config=types.GenerateContentConfig(
                 system_instruction=SYSTEM_PROMPT,
                 response_mime_type="application/json",
@@ -89,7 +92,9 @@ async def extract_with_gemini(raw_text: str, source_name: str) -> ExtractedRelea
     return None
 
 
-async def extract_with_groq(raw_text: str, source_name: str) -> ExtractedRelease | None:
+async def extract_with_groq(
+    raw_text: str, source_name: str, rom_hint: str = ""
+) -> ExtractedRelease | None:
     if not settings.groq_api_key:
         return None
     try:
@@ -102,7 +107,7 @@ async def extract_with_groq(raw_text: str, source_name: str) -> ExtractedRelease
             messages=[
                 {
                     "role": "system",
-                    "content": f"{SYSTEM_PROMPT}\nReturn ONLY valid JSON matching schema: {schema_hint}",
+                    "content": f"{SYSTEM_PROMPT}\n{rom_hint}\nReturn ONLY valid JSON matching schema: {schema_hint}",
                 },
                 {"role": "user", "content": f"Source: {source_name}\n\nPost:\n{raw_text[:5000]}"},
             ],
@@ -117,10 +122,50 @@ async def extract_with_groq(raw_text: str, source_name: str) -> ExtractedRelease
     return None
 
 
+DEFAULT_ROM_CATALOG = [
+    {"name": n, "aliases": [n]}
+    for n in (
+        "Evolution X", "crDroid", "LineageOS", "PixelOS", "Pixel Experience",
+        "Project Elixir", "DerpFest", "AlphaDroid", "Project Matrixx", "CherishOS",
+        "Lunaris-AOSP", "ArrowOS", "RisingOS", "Paranoid Android (AOSPA)", "VoltageOS",
+        "Infinity-X", "AxionOS", "Superior OS", "Havoc-OS", "PixysOS", "Corvus",
+        "YAAP", "BlissRoms", "/e/OS", "iodéOS", "CalyxOS", "GrapheneOS",
+        "ProjectBlaze", "SparkOS", "Nusantara Project", "Octavi OS", "LegionOS",
+        "HorizonDroid", "HyperOS",
+    )
+]
+
+
+def _match_rom_from_catalog(text: str, catalog: list[dict]) -> str | None:
+    low = text.lower()
+    norm_space = re.sub(r"[^a-z0-9]", "", low)
+    # Check longest aliases first so "Project Elixir" / "Pixel Experience" match before short tokens like "PE"
+    pairs: list[tuple[str, str]] = []
+    for proj in catalog:
+        canonical = proj["name"]
+        for al in [canonical, *(proj.get("aliases") or [])]:
+            if al:
+                pairs.append((al, canonical))
+    pairs.sort(key=lambda x: len(x[0]), reverse=True)
+
+    for alias, canonical in pairs:
+        al_low = alias.lower().strip()
+        if len(al_low) <= 3:
+            # Strict token boundary for short aliases like "PE", "LOS"
+            if re.search(rf"(?<![a-z0-9]){re.escape(al_low)}(?![a-z0-9])", low):
+                return canonical
+        else:
+            al_norm = re.sub(r"[^a-z0-9]", "", al_low)
+            if al_norm and al_norm in norm_space:
+                return canonical
+    return None
+
+
 def extract_structured_fallback(
     raw_text: str,
     source_name: str,
     known_codenames: list[str] | None = None,
+    known_roms: list[dict] | None = None,
 ) -> ExtractedRelease | None:
     """
     Deterministic regex fallback for structured external sources (SourceForge RSS,
@@ -164,48 +209,16 @@ def extract_structured_fallback(
     if not zip_url:
         return None
 
-    # Match ROM name from title/first lines first so mentions like "Added Lunaris Dolby" don't misclassify
-    header_text = "\n".join(raw_text.splitlines()[:6]).lower()
-    lower_all = (raw_text + " " + source_name).lower()
-    rom_name = None
-    for search_space in (header_text, lower_all):
-        norm_space = search_space.replace(" ", "").replace("-", "")
-        for candidate in (
-            "Evolution X",
-            "crDroid",
-            "LineageOS",
-            "PixelOS",
-            "PixelExperience",
-            "RisingOS",
-            "DerpFest",
-            "Project Infinity-X",
-            "Project Infinity",
-            "Project Matrixx",
-            "Project Blaze",
-            "AlphaDroid",
-            "VoltageOS",
-            "AxionOS",
-            "MistOS",
-            "Lunaris",
-            "OxygenOS",
-            "ColorOS",
-            "ResurrectedRemix",
-            "GenesisOS",
-            "CherishOS",
-            "Paranoid Android",
-            "SuperiorOS",
-            "Xiaomi.eu",
-            "HyperOS",
-            "YAAP",
-        ):
-            if candidate.lower().replace(" ", "").replace("-", "") in norm_space:
-                rom_name = candidate
-                break
-        if rom_name:
-            break
+    # Match ROM name from title/first lines first using DB rom_projects + rom_aliases
+    header_text = "\n".join(raw_text.splitlines()[:6])
+    catalog = known_roms if known_roms else DEFAULT_ROM_CATALOG
+    rom_name = _match_rom_from_catalog(header_text, catalog) or _match_rom_from_catalog(
+        f"{raw_text} {source_name}", catalog
+    )
     if not rom_name:
         return None
 
+    lower_all = (raw_text + " " + source_name).lower()
     candidate_codes = [c.lower().strip() for c in (known_codenames or ["veux", "peux"]) if c and c.strip()]
     codenames: list[str] = []
     for code in dict.fromkeys(candidate_codes):
@@ -320,14 +333,24 @@ async def extract_release_info(
     raw_text: str,
     source_name: str,
     known_codenames: list[str] | None = None,
+    known_roms: list[dict] | None = None,
     use_ai: bool = True,
 ) -> ExtractedRelease | None:
     """Tries Gemini Flash first, then Groq free tier, then deterministic structured fallback."""
+    rom_hint = ""
+    if known_roms:
+        names = ", ".join(r["name"] for r in known_roms[:50])
+        rom_hint = f"Known ROMs in catalog: {names}."
     if use_ai:
-        result = await extract_with_gemini(raw_text, source_name)
+        result = await extract_with_gemini(raw_text, source_name, rom_hint=rom_hint)
         if result is not None:
             return result
-        result = await extract_with_groq(raw_text, source_name)
+        result = await extract_with_groq(raw_text, source_name, rom_hint=rom_hint)
         if result is not None:
             return result
-    return extract_structured_fallback(raw_text, source_name, known_codenames=known_codenames)
+    return extract_structured_fallback(
+        raw_text,
+        source_name,
+        known_codenames=known_codenames,
+        known_roms=known_roms,
+    )

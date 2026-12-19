@@ -206,3 +206,23 @@ async def test_fixture_posts_parse_without_ai(
     assert expected_codename in ext.codenames
     assert ext.android_version == expected_android
     assert ext.official_status == expected_status
+
+
+def test_rom_alias_normalization_and_short_token_safety():
+    catalog = [
+        {"name": "Project Elixir", "aliases": ["Elixir", "ElixirOS"]},
+        {"name": "Pixel Experience", "aliases": ["PixelExperience", "PE"]},
+        {"name": "Superior OS", "aliases": ["SuperiorOS"]},
+    ]
+    elixir_post = "ElixirOS 4.2 Official for marble\nAndroid 14\nhttps://sourceforge.net/projects/project-elixir/files/marble/Elixir-marble.zip/download"
+    ext1 = extract_structured_fallback(elixir_post, "Elixir Updates", known_codenames=["marble"], known_roms=catalog)
+    assert ext1 is not None and ext1.rom_name == "Project Elixir"
+
+    # "Superior" contains "pe" substring, must NOT match "PE" (Pixel Experience)
+    sup_post = "Superior OS 14 for veux\nAndroid 14\nhttps://sourceforge.net/projects/superioros/files/veux/SuperiorOS-veux.zip/download"
+    ext2 = extract_structured_fallback(sup_post, "Superior Updates", known_codenames=["veux"], known_roms=catalog)
+    assert ext2 is not None and ext2.rom_name == "Superior OS"
+
+    pe_post = "PE 14 Plus for veux\nAndroid 14\nhttps://sourceforge.net/projects/pixelexperience/files/veux/PE-14-veux.zip/download"
+    ext3 = extract_structured_fallback(pe_post, "PE Updates", known_codenames=["veux"], known_roms=catalog)
+    assert ext3 is not None and ext3.rom_name == "Pixel Experience"

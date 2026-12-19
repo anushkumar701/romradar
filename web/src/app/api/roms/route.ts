@@ -10,7 +10,7 @@ import {
   romProjectCategories,
   romProjects,
 } from "@/db/schema";
-import { and, desc, eq, exists, ilike, inArray, or, sql } from "drizzle-orm";
+import { and, desc, eq, exists, ilike, inArray, ne, or, sql } from "drizzle-orm";
 
 export async function GET(req: NextRequest) {
   const { searchParams } = new URL(req.url);
@@ -23,6 +23,7 @@ export async function GET(req: NextRequest) {
 
   const conditions = [
     inArray(releases.verificationStatus, ["auto_published", "verified"]),
+    ne(romProjects.status, "candidate"),
   ];
 
   if (!includeOld) {
