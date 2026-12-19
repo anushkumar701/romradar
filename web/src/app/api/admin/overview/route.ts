@@ -4,8 +4,10 @@ import { db } from "@/db";
 import {
   automationLogs,
   brokenLinkReports,
+  deviceRoms,
   devices,
   releases,
+  romProjects,
   sources,
   userSubmissions,
 } from "@/db/schema";
@@ -26,6 +28,8 @@ export async function GET() {
     [openReports],
     [pendingSubs],
     [latestLog],
+    recentReleases,
+    recentSources,
   ] = await Promise.all([
     db
       .select({ count: sql<number>`count(*)::int` })
@@ -54,6 +58,33 @@ export async function GET() {
       .from(automationLogs)
       .orderBy(desc(automationLogs.createdAt))
       .limit(1),
+    db
+      .select({
+        id: releases.id,
+        romName: romProjects.name,
+        romVersion: releases.romVersion,
+        deviceName: devices.name,
+        deviceCodename: devices.codename,
+        verificationStatus: releases.verificationStatus,
+        releaseDate: releases.releaseDate,
+      })
+      .from(releases)
+      .innerJoin(deviceRoms, eq(releases.deviceRomId, deviceRoms.id))
+      .innerJoin(devices, eq(deviceRoms.deviceId, devices.id))
+      .innerJoin(romProjects, eq(deviceRoms.romProjectId, romProjects.id))
+      .orderBy(desc(releases.id))
+      .limit(8),
+    db
+      .select({
+        id: sources.id,
+        name: sources.name,
+        type: sources.type,
+        isActive: sources.isActive,
+        createdAt: sources.createdAt,
+      })
+      .from(sources)
+      .orderBy(desc(sources.id))
+      .limit(5),
   ]);
 
   let pipelineStatus: "in_progress" | "finished" | "unknown" = "unknown";
@@ -111,5 +142,7 @@ export async function GET() {
     pipelineMessage,
     pipelineUpdatedAt,
     pipelineUrl,
+    recentReleases,
+    recentSources,
   });
 }

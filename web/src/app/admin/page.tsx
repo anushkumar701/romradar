@@ -27,6 +27,22 @@ export default function AdminDashboardPage() {
     pipelineMessage?: string;
     pipelineUpdatedAt?: string | null;
     pipelineUrl?: string | null;
+    recentReleases?: {
+      id: number;
+      romName: string;
+      romVersion: string | null;
+      deviceName: string;
+      deviceCodename: string;
+      verificationStatus: string;
+      releaseDate: string;
+    }[];
+    recentSources?: {
+      id: number;
+      name: string;
+      type: string;
+      isActive: boolean;
+      createdAt: string;
+    }[];
   }>({});
   const [releases, setReleases] = useState<any[]>([]);
   const [sources, setSources] = useState<any[]>([]);
@@ -248,6 +264,60 @@ export default function AdminDashboardPage() {
       </div>
 
       {/* Stats */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <div className="rounded-2xl border border-slate-800 bg-[#121821] p-4 space-y-3">
+          <div className="flex items-center justify-between">
+            <h2 className="text-sm font-semibold text-white">Recently Added ROMs</h2>
+            <span className="text-xs text-slate-400">Latest {overview.recentReleases?.length ?? 0}</span>
+          </div>
+          <div className="space-y-2">
+            {(overview.recentReleases ?? []).map((rel) => (
+              <a
+                key={rel.id}
+                href={`/roms/${rel.id}`}
+                className="flex items-center justify-between gap-2 rounded-lg bg-[#0b0f14] px-3 py-2 text-xs hover:border-emerald-500/40 border border-slate-800/80 transition"
+              >
+                <div className="truncate text-slate-200">
+                  <span className="font-semibold text-white">{rel.romName}</span>{" "}
+                  {rel.romVersion ?? ""} · <span className="text-emerald-300">{rel.deviceCodename}</span>
+                </div>
+                <span className="shrink-0 rounded-full bg-slate-800 px-2 py-0.5 text-[10px] uppercase text-slate-300">
+                  {rel.verificationStatus}
+                </span>
+              </a>
+            ))}
+          </div>
+        </div>
+
+        <div className="rounded-2xl border border-slate-800 bg-[#121821] p-4 space-y-3">
+          <div className="flex items-center justify-between">
+            <h2 className="text-sm font-semibold text-white">Recently Added Sources</h2>
+            <span className="text-xs text-slate-400">Latest {overview.recentSources?.length ?? 0}</span>
+          </div>
+          <div className="space-y-2">
+            {(overview.recentSources ?? []).map((src) => (
+              <div
+                key={src.id}
+                className="flex items-center justify-between gap-2 rounded-lg bg-[#0b0f14] px-3 py-2 text-xs border border-slate-800/80"
+              >
+                <div className="truncate text-slate-200">
+                  <span className="font-medium text-white">{src.name}</span>{" "}
+                  <span className="text-slate-400">({src.type})</span>
+                </div>
+                <span
+                  className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] uppercase ${
+                    src.isActive
+                      ? "bg-emerald-500/15 text-emerald-300"
+                      : "bg-slate-800 text-slate-400"
+                  }`}
+                >
+                  {src.isActive ? "Active" : "Inactive"}
+                </span>
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
       {actionError && (
         <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 p-3 text-xs text-rose-300">
           {actionError}

@@ -229,11 +229,8 @@ async def process_pipeline():
                     extracted.codenames or [matched_dev["codename"]],
                 )
             else:
-                # Fall back to first active device only for pending_review queue visibility, never auto_publish
-                ver_status = "pending_review"
-                dr_id = ensure_device_rom(
-                    conn, devices[0]["id"], rom_id, "unknown", extracted.codenames
-                )
+                logger.debug("Skipping post %s: unmatched device codenames %s", post.post_url, extracted.codenames)
+                continue
 
             existing_rels = get_existing_releases_for_device_rom(conn, dr_id)
             dup_id = is_duplicate_release(
