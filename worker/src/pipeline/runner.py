@@ -1,6 +1,7 @@
 import asyncio
 import json
 import logging
+import time
 import uuid
 
 from src.ai.extractor import ExtractedRelease, extract_release_info
@@ -94,7 +95,15 @@ async def process_pipeline():
     source_map = {s["id"]: s for s in sources}
     logger.info("Collected %d candidate posts", len(collected_posts))
 
+    verified_url_cache: dict[str, tuple[bool, str]] = {}
+    run_deadline = time.monotonic() + 18 * 60
+    processed_count = 0
+
     for post in collected_posts:
+        if time.monotonic() > run_deadline:
+            logger.warning("Soft run time budget (18m) reached after %d posts; finishing cleanly.", processed_count)
+            break
+        processed_count += 1
         src = source_map[post.source_id]
         content_hash = compute_content_hash(post.raw_text)
 
@@ -120,7 +129,13 @@ async def process_pipeline():
             continue
 
         matched_dev = match_device(extracted.codenames, devices)
-        link_ok, link_note = await verify_download_url(extracted.download_url)
+        dl_url = extracted.download_url
+        if dl_url and dl_url in verified_url_cache:
+            link_ok, link_note = verified_url_cache[dl_url]
+        else:
+            link_ok, link_note = await verify_download_url(dl_url)
+            if dl_url:
+                verified_url_cache[dl_url] = (link_ok, link_note)
         score, ver_status, notes = calculate_confidence_and_status(
             extracted, matched_dev, src["reliability_score"], link_ok, link_note
         )
