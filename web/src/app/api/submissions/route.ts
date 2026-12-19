@@ -1,8 +1,15 @@
 import { NextRequest, NextResponse } from "next/server";
 import { eq } from "drizzle-orm";
 import { db } from "@/db";
-import { devices, sourceDevices, sources, userSubmissions } from "@/db/schema";
+import { devices, userSubmissions } from "@/db/schema";
 import { userSubmissionSchema } from "@/lib/validators";
+import {
+  checkRateLimit,
+  checkSafeBrowsing,
+  getClientIp,
+  hashIp,
+  verifyTurnstile,
+} from "@/lib/security";
 
 const TRUSTED_SUBMISSION_DOMAINS = [
   "t.me",
@@ -17,20 +24,43 @@ const TRUSTED_SUBMISSION_DOMAINS = [
   "pixeldrain.com",
 ];
 
-const SHORTENER_DOMAINS = ["bit.ly", "tinyurl.com", "adf.ly", "ouo.io", "shrinkme.io", "exe.io"];
+const SHORTENER_DOMAINS = [
+  "bit.ly",
+  "tinyurl.com",
+  "adf.ly",
+  "ouo.io",
+  "shrinkme.io",
+  "exe.io",
+];
 
-function inferSourceType(url: string): "telegram_channel" | "github_repo" | "sourceforge" | "ota_json" | "website" {
-  const low = url.toLowerCase();
-  if (low.includes("t.me/")) return "telegram_channel";
-  if (low.includes("github.com/")) return "github_repo";
-  if (low.includes("sourceforge.net/")) return "sourceforge";
-  if (low.endsWith(".json")) return "ota_json";
-  return "website";
+function isHostAllowlisted(hostname: string): boolean {
+  const host = hostname.toLowerCase();
+  return TRUSTED_SUBMISSION_DOMAINS.some(
+    (d) => host === d || host.endsWith(`.${d}`)
+  );
 }
 
 export async function POST(req: NextRequest) {
   try {
+    const ip = getClientIp(req);
+    const ipHash = hashIp(ip);
+    const rl = await checkRateLimit("submissions", ipHash, 5, 3600);
+    if (!rl.allowed) {
+      return NextResponse.json(
+        { error: "Too many submissions. Please try again later." },
+        { status: 429 }
+      );
+    }
+
     const body = await req.json();
+    const turnstileOk = await verifyTurnstile(body?.turnstileToken, ip);
+    if (!turnstileOk) {
+      return NextResponse.json(
+        { error: "CAPTCHA verification failed" },
+        { status: 400 }
+      );
+    }
+
     const parsed = userSubmissionSchema.safeParse(body);
     if (!parsed.success) {
       return NextResponse.json(
@@ -39,11 +69,21 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    const safeCheck = await checkSafeBrowsing(parsed.data.url);
+    if (!safeCheck.safe) {
+      return NextResponse.json(
+        { error: safeCheck.reason || "Unsafe URL rejected" },
+        { status: 400 }
+      );
+    }
+
     const codename = parsed.data.deviceCodename.toLowerCase();
     const parsedUrl = new URL(parsed.data.url);
     const domain = parsedUrl.hostname.toLowerCase();
-    const isShortener = SHORTENER_DOMAINS.some((s) => domain.includes(s));
-    const isTrustedDomain = TRUSTED_SUBMISSION_DOMAINS.some((d) => domain.includes(d));
+    const isShortener = SHORTENER_DOMAINS.some(
+      (s) => domain === s || domain.endsWith(`.${s}`)
+    );
+    const isTrustedDomain = isHostAllowlisted(domain);
 
     const [matchedDevice] = await db
       .select({ id: devices.id, codename: devices.codename })
@@ -55,7 +95,8 @@ export async function POST(req: NextRequest) {
     if (isTrustedDomain) confidence += 30;
     if (matchedDevice) confidence += 30;
 
-    const autoApproved = confidence >= 70 && !isShortener;
+    // Unknown hosts always become pending; trusted allowlist + high confidence auto-approves submission only (never auto-inserts into sources)
+    const autoApproved = isTrustedDomain && confidence >= 70 && !isShortener;
 
     const [created] = await db
       .insert(userSubmissions)
@@ -69,36 +110,10 @@ export async function POST(req: NextRequest) {
       })
       .returning();
 
-    if (autoApproved && parsed.data.submissionType === "source") {
-      const srcType = inferSourceType(parsed.data.url);
-      const tgMatch = parsed.data.url.match(/t\.me\/([a-zA-Z0-9_]+)/i);
-      await db
-        .insert(sources)
-        .values({
-          type: srcType,
-          name: parsed.data.romName
-            ? `${parsed.data.romName} (${codename})`
-            : `User Source (${domain})`,
-          url: parsed.data.url,
-          externalId: tgMatch ? `@${tgMatch[1]}` : parsed.data.url.slice(0, 180),
-          reliabilityScore: isTrustedDomain ? 80 : 70,
-          discoveryMethod: "user_submitted",
-          isActive: true,
-        })
-        .onConflictDoNothing({ target: sources.url });
-
-      if (matchedDevice) {
-        const [src] = await db.select().from(sources).where(eq(sources.url, parsed.data.url));
-        if (src) {
-          await db
-            .insert(sourceDevices)
-            .values({ sourceId: src.id, deviceId: matchedDevice.id })
-            .onConflictDoNothing();
-        }
-      }
-    }
-
-    return NextResponse.json({ ok: true, submission: created, autoApproved }, { status: 201 });
+    return NextResponse.json(
+      { ok: true, submission: created, autoApproved },
+      { status: 201 }
+    );
   } catch (err) {
     return NextResponse.json({ error: String(err) }, { status: 500 });
   }

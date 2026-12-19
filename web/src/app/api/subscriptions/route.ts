@@ -3,10 +3,33 @@ import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/db";
 import { subscriptions } from "@/db/schema";
 import { subscriptionSchema } from "@/lib/validators";
+import {
+  checkRateLimit,
+  getClientIp,
+  hashIp,
+  verifyTurnstile,
+} from "@/lib/security";
 
 export async function POST(req: NextRequest) {
   try {
+    const ip = getClientIp(req);
+    const rl = await checkRateLimit("subscriptions", hashIp(ip), 5, 3600);
+    if (!rl.allowed) {
+      return NextResponse.json(
+        { error: "Too many subscription attempts. Please try again later." },
+        { status: 429 }
+      );
+    }
+
     const body = await req.json();
+    const turnstileOk = await verifyTurnstile(body?.turnstileToken, ip);
+    if (!turnstileOk) {
+      return NextResponse.json(
+        { error: "CAPTCHA verification failed" },
+        { status: 400 }
+      );
+    }
+
     const parsed = subscriptionSchema.safeParse(body);
     if (!parsed.success) {
       return NextResponse.json(

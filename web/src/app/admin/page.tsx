@@ -192,6 +192,9 @@ export default function AdminDashboardPage() {
   const updateSubmissionStatus = (id: number, status: string) =>
     runMutation("/api/admin/submissions", "PATCH", { id, status });
 
+  const promoteSubmission = (id: number) =>
+    runMutation("/api/admin/submissions", "PATCH", { id, action: "promote" });
+
   if (loading) return <div className="text-slate-400">Loading admin dashboard...</div>;
 
   return (
@@ -515,6 +518,14 @@ export default function AdminDashboardPage() {
               </div>
               <div className="flex items-center gap-2">
                 <span className="text-amber-300 uppercase font-semibold">{s.status}</span>
+                {s.status !== "rejected" && (
+                  <button
+                    onClick={() => promoteSubmission(s.id)}
+                    className="px-2.5 py-1 rounded bg-sky-500/20 text-sky-300 border border-sky-500/30 cursor-pointer"
+                  >
+                    Promote to Source
+                  </button>
+                )}
                 {s.status === "pending" && (
                   <>
                     <button onClick={() => updateSubmissionStatus(s.id, "approved")} className="px-2.5 py-1 rounded bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 cursor-pointer">Approve</button>

@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { PlusCircle, CheckCircle2 } from "lucide-react";
+import { TurnstileWidget } from "@/components/TurnstileWidget";
 
 export default function SubmitPage() {
   const [submissionType, setSubmissionType] = useState<"rom" | "source">("source");
@@ -11,6 +12,7 @@ export default function SubmitPage() {
   const [notes, setNotes] = useState("");
   const [done, setDone] = useState(false);
   const [error, setError] = useState("");
+  const [turnstileToken, setTurnstileToken] = useState("");
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -24,6 +26,7 @@ export default function SubmitPage() {
         romName: romName || undefined,
         url,
         notes: notes || undefined,
+        turnstileToken: turnstileToken || undefined,
       }),
     });
     if (res.ok) {
@@ -126,6 +129,7 @@ export default function SubmitPage() {
 
           {error && <p className="text-xs text-rose-400">{error}</p>}
 
+          <TurnstileWidget onToken={setTurnstileToken} />
           <button
             type="submit"
             className="w-full py-3 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold text-sm transition cursor-pointer"
