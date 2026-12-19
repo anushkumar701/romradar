@@ -367,6 +367,41 @@ async def process_pipeline():
 
             conn.commit()
 
+    # Re-verify the 40 oldest-checked links per run (only mark dead after 2 consecutive failures)
+    if not settings.dry_run:
+        with get_conn() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    SELECT id, download_url, dead_strikes
+                    FROM releases
+                    WHERE download_url IS NOT NULL
+                      AND verification_status IN ('auto_published', 'verified')
+                    ORDER BY link_checked_at ASC NULLS FIRST, id ASC
+                    LIMIT 40
+                    """
+                )
+                to_check = cur.fetchall()
+        for row in to_check:
+            if time.monotonic() > run_deadline:
+                break
+            ok, _ = await verify_download_url(row["download_url"])
+            new_strikes = 0 if ok else int(row["dead_strikes"] or 0) + 1
+            new_status = "ok" if ok else ("dead" if new_strikes >= 2 else "warning")
+            with get_conn() as conn:
+                with conn.cursor() as cur:
+                    cur.execute(
+                        """
+                        UPDATE releases
+                        SET link_checked_at = NOW(),
+                            link_status = %s,
+                            dead_strikes = %s
+                        WHERE id = %s
+                        """,
+                        (new_status, new_strikes, row["id"]),
+                    )
+                conn.commit()
+
     # Update source check timestamps
     if not settings.dry_run:
         with get_conn() as conn:

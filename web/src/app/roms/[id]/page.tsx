@@ -43,6 +43,9 @@ interface ReleaseDetailData {
     verificationStatus: string;
     codenameStatus?: string;
     codenameNote?: string | null;
+    linkCheckedAt?: string | null;
+    linkStatus?: string;
+    deadStrikes?: number;
     lastVerifiedAt: string | null;
   };
   deviceRom: {
@@ -222,6 +225,22 @@ export default function RomDetailPage({
               }`}
             >
               Codename: {release.codenameStatus}
+            </span>
+          )}
+          {(release.linkCheckedAt || release.lastVerifiedAt) && (
+            <span
+              className={`ml-2 inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium border ${
+                release.linkStatus === "dead"
+                  ? "bg-rose-500/15 text-rose-300 border-rose-500/30"
+                  : "bg-slate-800 text-slate-300 border-slate-700"
+              }`}
+            >
+              {(() => {
+                if (release.linkStatus === "dead") return "Link dead (2+ failed checks)";
+                const ts = release.linkCheckedAt ?? release.lastVerifiedAt;
+                const days = Math.max(0, Math.floor((Date.now() - new Date(ts!).getTime()) / 86400000));
+                return days === 0 ? "Verified today" : `Verified ${days} day${days === 1 ? "" : "s"} ago`;
+              })()}
             </span>
           )}
         </p>

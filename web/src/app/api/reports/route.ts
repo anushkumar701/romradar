@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
+import { eq } from "drizzle-orm";
 import { db } from "@/db";
-import { brokenLinkReports } from "@/db/schema";
+import { brokenLinkReports, releases } from "@/db/schema";
 import { brokenReportSchema } from "@/lib/validators";
 import {
   checkRateLimit,
@@ -45,6 +46,12 @@ export async function POST(req: NextRequest) {
         reporterNote: parsed.data.reporterNote ?? null,
       })
       .returning();
+
+    // Prioritize this release for link re-verification on the next worker run
+    await db
+      .update(releases)
+      .set({ linkCheckedAt: null })
+      .where(eq(releases.id, parsed.data.releaseId));
 
     return NextResponse.json({ ok: true, report: created }, { status: 201 });
   } catch (err) {
