@@ -7,6 +7,7 @@ import uuid
 from src.ai.extractor import ExtractedRelease, extract_release_info
 from src.ai.prefilter import should_process_post
 from src.collectors.github_releases import collect_github_releases
+from src.collectors.grapheneos import collect_grapheneos
 from src.collectors.ota_json import collect_ota_json
 from src.collectors.rss_web import collect_rss_or_web
 from src.collectors.telegram_mtproto import fetch_linked_screenshots, run_telegram_batch
@@ -109,7 +110,10 @@ async def process_pipeline():
 
     # PRIMARY: External sources first (OTA JSON -> GitHub -> SourceForge/XDA/Web)
     for src in ota_sources:
-        collected_posts.extend(await collect_ota_json(src))
+        if "releases.grapheneos.org" in (src.get("url") or ""):
+            collected_posts.extend(await collect_grapheneos(src))
+        else:
+            collected_posts.extend(await collect_ota_json(src))
 
     for src in gh_sources:
         collected_posts.extend(await collect_github_releases(src))

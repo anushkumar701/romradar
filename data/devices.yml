@@ -126,6 +126,9 @@ devices:
       - type: ota_json
         name: LineageOS Official API v2 (shiba)
         url: https://download.lineageos.org/api/v2/devices/shiba/builds
+      - type: ota_json
+        name: GrapheneOS Official Stable (shiba)
+        url: https://releases.grapheneos.org/shiba-stable
       - type: telegram_channel
         name: Google Pixel 8 Updates (@GooglePixel8Updates)
         url: https://t.me/GooglePixel8Updates
@@ -140,6 +143,9 @@ devices:
       - type: ota_json
         name: LineageOS Official API v2 (panther)
         url: https://download.lineageos.org/api/v2/devices/panther/builds
+      - type: ota_json
+        name: GrapheneOS Official Stable (panther)
+        url: https://releases.grapheneos.org/panther-stable
       - type: telegram_channel
         name: Google Pixel 7 Updates (@GooglePixel7Updates)
         url: https://t.me/GooglePixel7Updates

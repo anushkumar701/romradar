@@ -2,6 +2,7 @@ from pathlib import Path
 import pytest
 from src.ai.extractor import ExtractedRelease, extract_release_info, extract_structured_fallback
 from src.ai.prefilter import should_process_post
+from src.collectors.grapheneos import parse_grapheneos_channel_text
 from src.pipeline.deduplicator import compute_content_hash, is_duplicate_release
 from src.pipeline.discovery import discover_candidate_sources
 from src.pipeline.verifier import calculate_confidence_and_status
@@ -226,3 +227,20 @@ def test_rom_alias_normalization_and_short_token_safety():
     pe_post = "PE 14 Plus for veux\nAndroid 14\nhttps://sourceforge.net/projects/pixelexperience/files/veux/PE-14-veux.zip/download"
     ext3 = extract_structured_fallback(pe_post, "PE Updates", known_codenames=["veux"], known_roms=catalog)
     assert ext3 is not None and ext3.rom_name == "Pixel Experience"
+
+
+def test_grapheneos_adapter_fixture():
+    raw = (FIXTURES_DIR / "grapheneos_shiba_stable.txt").read_text(encoding="utf-8")
+    posts = parse_grapheneos_channel_text(
+        raw,
+        {"id": 999, "name": "GrapheneOS Official Stable (shiba)"},
+        expected_codename="shiba",
+    )
+    assert len(posts) == 1
+    sr = posts[0].extra["structured_release"]
+    assert sr["rom_name"] == "GrapheneOS"
+    assert sr["codenames"] == ["shiba"]
+    assert sr["rom_version"] == "2026121600"
+    assert sr["build_date"] == "2026-12-16"
+    assert sr["download_url"] == "https://grapheneos.org/install/web"
+    assert sr["official_status"] == "official"
