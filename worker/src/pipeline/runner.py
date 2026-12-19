@@ -11,6 +11,7 @@ from src.collectors.rss_web import collect_rss_or_web
 from src.collectors.telegram_mtproto import fetch_linked_screenshots, run_telegram_batch
 from src.config import settings
 from src.db import (
+    ensure_brand_and_device,
     ensure_device_rom,
     ensure_rom_project,
     fetch_active_sources,
@@ -134,6 +135,15 @@ async def process_pipeline():
             continue
 
         with get_conn() as conn:
+            if not matched_dev and extracted.device_name and extracted.codenames and extracted.download_url:
+                auto_dev = ensure_brand_and_device(conn, extracted.device_name, extracted.codenames[0])
+                if auto_dev:
+                    matched_dev = auto_dev
+                    devices.append(auto_dev)
+                    score, ver_status, notes = calculate_confidence_and_status(
+                        extracted, matched_dev, src["reliability_score"], link_ok, link_note
+                    )
+
             rom_id = ensure_rom_project(conn, extracted.rom_name or "Unknown ROM")
             if matched_dev:
                 dr_id = ensure_device_rom(

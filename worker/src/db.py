@@ -119,6 +119,70 @@ def _infer_category_slugs(rom_name: str) -> list[str]:
     return ["aosp-based", "lightweight"]
 
 
+def _infer_brand_name(device_name: str) -> str:
+    low = device_name.lower()
+    for prefix, brand in [
+        ("poco", "POCO"),
+        ("redmi", "Redmi"),
+        ("xiaomi", "Xiaomi"),
+        ("oneplus", "OnePlus"),
+        ("pixel", "Google Pixel"),
+        ("google", "Google Pixel"),
+        ("samsung", "Samsung"),
+        ("galaxy", "Samsung"),
+        ("nothing", "Nothing"),
+        ("realme", "Realme"),
+        ("moto", "Motorola"),
+        ("asus", "ASUS"),
+        ("rog", "ASUS"),
+        ("sony", "Sony"),
+        ("fairphone", "Fairphone"),
+    ]:
+        if prefix in low:
+            return brand
+    return "Other"
+
+
+def ensure_brand_and_device(conn, device_name: str | None, codename: str | None) -> dict | None:
+    if not device_name or not codename:
+        return None
+    name_clean = device_name.strip()
+    code_clean = codename.strip().lower()
+    if (
+        not name_clean
+        or name_clean.lower() in {"unknown", "n/a", "none"}
+        or not re.fullmatch(r"[a-z0-9_]{2,16}", code_clean)
+        or code_clean in {"unknown", "android", "gapps", "vanilla", "official", "unofficial", "aosp", "hyperos"}
+    ):
+        return None
+
+    brand_name = _infer_brand_name(name_clean)
+    brand_slug = slugify(brand_name)
+    with conn.cursor() as cur:
+        cur.execute(
+            "INSERT INTO brands (name, slug) VALUES (%s, %s) ON CONFLICT (slug) DO NOTHING",
+            (brand_name, brand_slug),
+        )
+        cur.execute("SELECT id FROM brands WHERE slug = %s", (brand_slug,))
+        brand_row = cur.fetchone()
+        if not brand_row:
+            return None
+
+        cur.execute(
+            """
+            INSERT INTO devices (brand_id, name, codename, aliases, is_active)
+            VALUES (%s, %s, %s, '[]'::jsonb, true)
+            ON CONFLICT (codename) DO NOTHING
+            """,
+            (brand_row["id"], name_clean[:120], code_clean),
+        )
+        cur.execute(
+            "SELECT id, name, codename, aliases FROM devices WHERE codename = %s",
+            (code_clean,),
+        )
+        return cur.fetchone()
+
+
 def ensure_rom_project(conn, rom_name: str) -> int:
     slug = slugify(rom_name)
     with conn.cursor() as cur:
