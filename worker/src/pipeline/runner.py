@@ -34,6 +34,33 @@ from src.pipeline.verifier import calculate_confidence_and_status, verify_downlo
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
 logger = logging.getLogger(__name__)
 
+OFFICIAL_ROM_SCREENSHOTS: dict[str, list[str]] = {
+    "crdroid": [
+        "https://crdroid.net/img/hero-img.webp",
+        "https://crdroid.net/img/features.webp",
+        "https://crdroid.net/img/details-1.webp",
+        "https://crdroid.net/img/details-2.webp",
+    ],
+    "evolution x": [
+        "https://raw.githubusercontent.com/Evolution-X/www_gitres/refs/heads/main/screenshots/images/Home.webp",
+        "https://raw.githubusercontent.com/Evolution-X/www_gitres/refs/heads/main/screenshots/images/Settings.webp",
+        "https://raw.githubusercontent.com/Evolution-X/www_gitres/refs/heads/main/screenshots/images/About.webp",
+        "https://raw.githubusercontent.com/Evolution-X/www_gitres/refs/heads/main/screenshots/images/Evolver.webp",
+    ],
+    "pixelos": [
+        "https://pixelos.net/_next/static/media/Monetp-y.17m82_ebkcgd0.webp",
+        "https://pixelos.net/_next/static/media/Monetp-w.09s2frg7m-lmr.webp",
+        "https://pixelos.net/_next/static/media/Monetp-b.0rgbk8d_xvp0y.webp",
+        "https://pixelos.net/_next/static/media/Monetp-t.0sgosfsy3cmf2.webp",
+    ],
+    "lineageos": [
+        "https://lineageos.org/assets/img/peek_device.webp",
+        "https://lineageos.org/assets/img/styles.webp",
+        "https://lineageos.org/assets/img/security.webp",
+        "https://lineageos.org/assets/img/longevity.webp",
+    ],
+}
+
 
 def match_device(codenames: list[str], devices: list[dict]) -> dict | None:
     lower_codes = {c.lower().strip() for c in codenames if c}
@@ -160,6 +187,27 @@ async def process_pipeline():
                     )
 
             rom_id = ensure_rom_project(conn, extracted.rom_name or "Unknown ROM")
+            if not post.media_urls:
+                rom_key = (extracted.rom_name or "").strip().lower()
+                if rom_key in OFFICIAL_ROM_SCREENSHOTS:
+                    post.media_urls = OFFICIAL_ROM_SCREENSHOTS[rom_key]
+                else:
+                    with conn.cursor() as cur:
+                        cur.execute(
+                            """
+                            SELECT rel.screenshots
+                            FROM releases rel
+                            JOIN device_roms dr ON rel.device_rom_id = dr.id
+                            WHERE dr.rom_project_id = %s
+                              AND jsonb_array_length(COALESCE(rel.screenshots, '[]'::jsonb)) > 0
+                            ORDER BY rel.id DESC
+                            LIMIT 1
+                            """,
+                            (rom_id,),
+                        )
+                        row = cur.fetchone()
+                        if row and row["screenshots"]:
+                            post.media_urls = list(row["screenshots"])
             if matched_dev:
                 dr_id = ensure_device_rom(
                     conn,
