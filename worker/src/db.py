@@ -301,7 +301,7 @@ def run_cleanup_job(conn) -> dict[str, int]:
             WHERE sp.release_id = r.id
               AND r.verification_status IN ('auto_published', 'verified')
               AND sp.raw_text IS NOT NULL
-              AND sp.created_at < NOW() - INTERVAL '{raw_days} days'
+              AND sp.fetched_at < NOW() - INTERVAL '{raw_days} days'
             """
         )
         stats["pruned_raw_text"] = cur.rowcount
