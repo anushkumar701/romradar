@@ -7,6 +7,7 @@ import {
   Smartphone,
   Layers,
   Bookmark,
+  PlusCircle,
   Search,
   Menu,
   X,
@@ -17,6 +18,7 @@ const NAV_ITEMS = [
   { href: "/custom-roms", label: "Custom ROMs", icon: Layers },
   { href: "/devices", label: "Devices", icon: Smartphone },
   { href: "/bookmarks", label: "Bookmarks", icon: Bookmark },
+  { href: "/submit", label: "Submit", icon: PlusCircle },
 ];
 
 export function Navbar() {

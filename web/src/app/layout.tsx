@@ -89,9 +89,6 @@ export default async function RootLayout({
               <a href="/submit" className="min-h-[44px] inline-flex items-center hover:text-[var(--accent-text)] transition-colors">
                 Submit
               </a>
-              <a href="/admin" className="min-h-[44px] inline-flex items-center hover:text-[var(--accent-text)] transition-colors">
-                Admin
-              </a>
             </div>
           </div>
         </footer>
