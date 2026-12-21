@@ -106,16 +106,57 @@ export default async function HomePage() {
     <div className="space-y-12">
       {/* Hero + Phone Finder */}
       <section className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-6 sm:p-10 space-y-6">
-        <div className="max-w-2xl space-y-2">
-          <h1 className="text-3xl sm:text-4xl font-bold tracking-tight text-[var(--text)]">
-            Every Custom ROM for Your Phone, Verified.
-          </h1>
-          <p className="text-base text-[var(--text-muted)]">
-            Search verified Android custom ROMs, recovery links, and release history across original maintainer sources.
-          </p>
+        <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
+          <div className="max-w-2xl space-y-2">
+            <h1 className="text-3xl sm:text-4xl font-bold tracking-tight text-[var(--text)]">
+              Every Custom ROM for Your Phone, Verified.
+            </h1>
+            <p className="text-base text-[var(--text-muted)]">
+              Search verified Android custom ROMs, recovery links, and release history across original maintainer sources.
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-2 text-xs font-semibold">
+            <span className="px-3 py-1.5 rounded-full bg-[var(--surface-muted)] border border-[var(--border)] text-[var(--text)]">
+              {deviceRows.length}+ Top Devices
+            </span>
+            <span className="px-3 py-1.5 rounded-full bg-[var(--surface-muted)] border border-[var(--border)] text-[var(--accent-text)]">
+              {romRows.length} Custom ROMs
+            </span>
+            <span className="px-3 py-1.5 rounded-full bg-[var(--surface-muted)] border border-[var(--border)] text-[var(--text-muted)]">
+              Auto-Checked Links
+            </span>
+          </div>
         </div>
 
         <PhoneFinder initialDevices={deviceRows} />
+
+        <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-[var(--border)] text-xs">
+          <span className="text-[var(--text-muted)] font-medium mr-1">Quick paths:</span>
+          <Link
+            href="/roms?official=official"
+            className="min-h-[36px] px-3 py-1.5 rounded-full border border-[var(--border)] bg-[var(--surface-muted)] hover:border-[var(--accent)] text-[var(--text)] font-medium inline-flex items-center transition-colors"
+          >
+            Official Builds
+          </Link>
+          <Link
+            href="/roms?android=16"
+            className="min-h-[36px] px-3 py-1.5 rounded-full border border-[var(--border)] bg-[var(--surface-muted)] hover:border-[var(--accent)] text-[var(--text)] font-medium inline-flex items-center transition-colors"
+          >
+            Android 16
+          </Link>
+          <Link
+            href="/devices"
+            className="min-h-[36px] px-3 py-1.5 rounded-full border border-[var(--border)] bg-[var(--surface-muted)] hover:border-[var(--accent)] text-[var(--text)] font-medium inline-flex items-center transition-colors"
+          >
+            Popular Devices
+          </Link>
+          <Link
+            href="/submit"
+            className="min-h-[36px] px-3 py-1.5 rounded-full border border-[var(--accent)]/40 bg-[var(--accent)]/10 hover:bg-[var(--accent)]/20 text-[var(--accent-text)] font-semibold inline-flex items-center transition-colors"
+          >
+            Submit a ROM
+          </Link>
+        </div>
       </section>
 
       {/* Latest Builds */}
@@ -205,7 +246,7 @@ export default async function HomePage() {
             return (
               <Link
                 key={rom.id}
-                href={`/custom-roms#${rom.slug}`}
+                href={`/custom-roms/${rom.slug}`}
                 className="min-h-[44px] rounded-xl border border-[var(--border)] bg-[var(--surface)] hover:border-[var(--accent)] p-4 flex items-center justify-between gap-3 transition-colors"
               >
                 <div className="flex items-center gap-3 min-w-0">
@@ -219,7 +260,13 @@ export default async function HomePage() {
                     </div>
                   </div>
                 </div>
-                <span className="text-[11px] font-medium uppercase px-2.5 py-0.5 rounded-full border border-[var(--border)] bg-[var(--surface-muted)] text-[var(--text-muted)] shrink-0">
+                <span
+                  className={`text-[11px] font-medium uppercase px-2.5 py-0.5 rounded-full border shrink-0 ${
+                    rom.status === "active"
+                      ? "border-[var(--accent)]/30 bg-[var(--accent)]/10 text-[var(--accent-text)]"
+                      : "border-[var(--border)] bg-[var(--surface-muted)] text-[var(--text-muted)]"
+                  }`}
+                >
                   {rom.status}
                 </span>
               </Link>

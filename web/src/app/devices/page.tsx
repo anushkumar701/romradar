@@ -109,7 +109,14 @@ export default function DevicesPage() {
       </div>
 
       {loading ? (
-        <div className="text-[var(--text-muted)] text-sm">Loading devices...</div>
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+          {[1, 2, 3, 4, 5, 6].map((i) => (
+            <div
+              key={i}
+              className="h-40 rounded-xl border border-[var(--border)] bg-[var(--surface)] animate-pulse"
+            />
+          ))}
+        </div>
       ) : sortedDevices.length === 0 ? (
         <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-8 text-center text-[var(--text-muted)]">
           No devices found matching your search.
