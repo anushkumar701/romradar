@@ -60,3 +60,43 @@ def test_collect_album_post_urls_one_vs_eight_photos():
     assert len(grouped[999111]) == 8
     assert grouped[999111][0] == "https://t.me/frosty_builds_updates/200"
     assert grouped[999111][-1] == "https://t.me/frosty_builds_updates/207"
+
+
+def test_telegram_first_time_only_backfill_and_max_seen_id():
+    import asyncio
+    from datetime import datetime, timezone
+    from types import SimpleNamespace
+    from src.collectors.telegram_mtproto import collect_telegram_source
+
+    calls = []
+
+    class FakeClient:
+        async def get_entity(self, target):
+            return SimpleNamespace(username="testchan")
+
+        async def iter_messages(self, entity, min_id=0, limit=30):
+            calls.append({"min_id": min_id, "limit": limit})
+            # Simulate a photo-only / non-text message with higher ID 500
+            yield SimpleNamespace(
+                id=500,
+                message="",
+                entities=None,
+                date=datetime(2026, 1, 2, tzinfo=timezone.utc),
+                edit_date=None,
+                media=object(),
+                photo=object(),
+                grouped_id=None,
+            )
+
+    # 1. First-ever read (no last_message_id): backfills with min_id=0, limit>=100
+    src_new = {"id": 1, "external_id": "testchan", "last_message_id": None}
+    posts, _ = asyncio.run(collect_telegram_source(FakeClient(), src_new, []))
+    assert posts == []
+    assert calls[-1]["min_id"] == 0
+    assert calls[-1]["limit"] >= 100
+    assert src_new["_max_seen_id"] == "500"
+
+    # 2. Subsequent read (last_message_id set): NEVER reads old messages (min_id=500)
+    src_existing = {"id": 1, "external_id": "testchan", "last_message_id": "500"}
+    asyncio.run(collect_telegram_source(FakeClient(), src_existing, []))
+    assert calls[-1]["min_id"] == 500

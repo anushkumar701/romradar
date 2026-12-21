@@ -28,8 +28,10 @@ async def collect_telegram_public_preview(source: dict) -> list[CollectedPost]:
     if not ext_id:
         return []
 
+    last_msg_id = int(source["last_message_id"]) if source.get("last_message_id") else 0
     preview_url = f"https://t.me/s/{ext_id}"
     posts: list[CollectedPost] = []
+    max_seen_id = last_msg_id
     try:
         async with httpx.AsyncClient(timeout=20.0, follow_redirects=True) as client:
             resp = await client.get(preview_url, headers={"User-Agent": "ROMRadar-Collector/1.0"})
@@ -40,6 +42,12 @@ async def collect_telegram_public_preview(source: dict) -> list[CollectedPost]:
         for msg_wrap in soup.select(".tgme_widget_message"):
             data_post = msg_wrap.get("data-post") or ""
             msg_id = data_post.split("/")[-1] if "/" in data_post else ""
+            if msg_id.isdigit():
+                mid_int = int(msg_id)
+                if mid_int > max_seen_id:
+                    max_seen_id = mid_int
+                if last_msg_id > 0 and mid_int <= last_msg_id:
+                    continue
             text_el = msg_wrap.select_one(".tgme_widget_message_text")
             if not msg_id or not text_el:
                 continue
@@ -74,6 +82,10 @@ async def collect_telegram_public_preview(source: dict) -> list[CollectedPost]:
     except Exception as e:
         logger.warning("Public Telegram preview failed for %s: %s", ext_id, e)
 
+    if max_seen_id > last_msg_id:
+        source["_max_seen_id"] = str(max_seen_id)
+    if last_msg_id > 0:
+        return posts
     return posts[-settings.telegram_max_messages_per_source:]
 
 
@@ -190,8 +202,8 @@ async def collect_telegram_source(
         return [], []
 
     last_msg_id = int(source["last_message_id"]) if source.get("last_message_id") else 0
-    # Backfill up to 100 recent messages only on first-ever read (when last_message_id is unset)
-    needs_backfill = len(known_post_ids) < 20 and not source.get("last_message_id")
+    # Backfill up to 100 recent messages ONLY on the first-ever read (when last_message_id is unset)
+    needs_backfill = not source.get("last_message_id")
     fetch_min_id = 0 if needs_backfill else last_msg_id
     fetch_limit = max(settings.telegram_max_messages_per_source, 100) if needs_backfill else settings.telegram_max_messages_per_source
 
@@ -204,12 +216,19 @@ async def collect_telegram_source(
 
         # 1. Fetch new (or backfill) messages and group albums
         raw_msgs = []
+        max_seen_id = last_msg_id
         async for msg in client.iter_messages(
             entity,
             min_id=fetch_min_id,
             limit=fetch_limit,
         ):
             raw_msgs.append(msg)
+            mid = getattr(msg, "id", None)
+            if isinstance(mid, int) and mid > max_seen_id:
+                max_seen_id = mid
+
+        if max_seen_id > last_msg_id:
+            source["_max_seen_id"] = str(max_seen_id)
 
         albums_by_gid = collect_album_post_urls(raw_msgs, username)
         for msg in raw_msgs:

@@ -49,6 +49,7 @@ interface DeviceReleaseItem {
   changelogUrl: string | null;
   changelog: string | null;
   screenshots?: string[];
+  isRomFallback?: boolean;
   officialStatus: string;
   lifecycleStatus: string;
   verificationStatus: string;
@@ -389,7 +390,12 @@ export default function DeviceDetailClient({
 
                 {/* Screenshots */}
                 {latest.screenshots && latest.screenshots.length > 0 && (
-                  <ScreenshotGallery screenshots={latest.screenshots} romName={name} />
+                  <ScreenshotGallery
+                    screenshots={latest.screenshots}
+                    romName={name}
+                    releaseId={latest.releaseId}
+                    isRomFallback={latest.isRomFallback}
+                  />
                 )}
 
                 {/* Older Builds Expander */}

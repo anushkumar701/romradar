@@ -65,6 +65,30 @@ OFFICIAL_ROM_SCREENSHOTS: dict[str, list[str]] = {
         "https://lineageos.org/assets/img/security.webp",
         "https://lineageos.org/assets/img/longevity.webp",
     ],
+    "derpfest": [
+        "https://raw.githubusercontent.com/DerpFest-AOSP/DerpSite/master/dist/img/5190896052771427113.jpg",
+        "https://raw.githubusercontent.com/DerpFest-AOSP/DerpSite/master/dist/img/5226475742240116555.jpg",
+        "https://raw.githubusercontent.com/DerpFest-AOSP/DerpSite/master/dist/img/5226475742240116573.jpg",
+        "https://raw.githubusercontent.com/DerpFest-AOSP/DerpSite/master/dist/img/5226475742240116575.jpg",
+    ],
+    "project infinity-x": [
+        "https://cdn5.telesco.pe/file/LgxY8byYiJSfWZoszaQmjOzb_sDXSIBwb9SDgg-7Xga8e1ca1dXN5cirLo98e_0EDCvYieWF7Q8mhYDffE_0BMmgA8M68xQZ7ktMnljHgRexnZMdueONEN_xPDHJqXfQi_1zHUu3kWIlI_X_F09yHujRUTnaN5VFashK7DRKbDeMB3uLQUX2Yf79YCC3e-1CmV65RpzF0PCtrJ8SLzbvKQsQdCj-M69-2mUuv4UGmNiZ89GuGAOffeZSR0X0l8ow-B_umeBTAPaxuWAfBTCU1SkKfitJn8p13IueQD09Mm8JMJHu9A7HRH8RojKFKjYsEdrDQw5mSoECFajgh_Dh7A.jpg",
+        "https://cdn5.telesco.pe/file/s9p1M6Oc8aNyH17HHOxMlwfGSKOnHwcA6Qm_pKmBne3AjDGpJCzDCcCCyA0Gt3pETPQvqe6igzBpHZYR-ZP1FsrsuvOk19JfNKPJ14xHZcGX0IhsGCn1PcoJhpusfUNBg12R_NWHxckrDnX9cL5Wwad2Zk9i2FhZmJMOMLXqpeHZG_Vuz84cyhABcpe-mL_o_OIio5xNIJBabA_pDOQcN5sOA63ch1_gJ_M-1GfFErkSmq-qW7UIIfFVBBeDqemWRhutDxh-aI1psZbfzrNMN2RNV_MyaO6iPUhAoQ2VOTWMMDLsLZliA__PoXsNTxh5Birt-b99Tm_r4JmpY2D8Xw.jpg",
+        "https://cdn5.telesco.pe/file/vNgJinlpP0553b3gNCohcHfj0ve8yCLsWjkZWLQvDJ8cpc9NpwOkZc4ncVT3tWG_kt21v3SLtF_GU1nKGYJTChfUqZ1Z_ix-8Nk60p5MnEHhhN5VG9yiO9lH4BrUK_jNH2XDKG2bwY_7lF18VO0TDfn8fwpVlyyvNnY1lNXcy5NMKfJTWIziMLoPqvtXeEL4cpAQIqeTuOXBty1uPM9a9SGMeU8iW4WifHhFqI4L8A-AC5R-KXi-JxBu1C7XfcEVNE2pp04_YuXWyDcysdJjyvtRvUS5ewqJK4cZfKNwtFRr9_mfasOhav1vEtbGEOiBJQCyAoz4SLwsE-Z1CusJbw.jpg",
+        "https://cdn5.telesco.pe/file/l7IpRGP8G8kpIF_3j2YX71KiQyDuAEqhZH1VTWaMHUjB_vdLLb-Tmdqn9XE-ddZREw83CDtIuqVWavF45yXgCIKMZhQT9pXFKkmTpZDrlWXL5RMwedjratwcoN7k6XFVZQYUtSDuNXcJ1DjurpMfPWHyJk9t_qSqMWXpLLJ8LcKaeGZG6INQhHjsMhbhiXt0syY3RZaYSqWwHfiVdRIYBUhj0L_O9JpqA3L9rVgy2NylJ8K8Rb-kJFedoqpQZlUTcAjeYW86K30nR1vp4cqxx4sLguZU-QknI8Y10mKFyNgjzWYTtsUZsdmn1V783Q6ABa2D33AviFZeplfoBLpxeg.jpg",
+    ],
+    "alphadroid": [
+        "https://raw.githubusercontent.com/alphadroid-project/alphadroid-project.github.io/main/images/Screenshot_20250912-105002_AlphaDroid%20Launcher.png",
+        "https://raw.githubusercontent.com/alphadroid-project/alphadroid-project.github.io/main/images/Screenshot_20250912-105004_System%20UI.png",
+        "https://raw.githubusercontent.com/alphadroid-project/alphadroid-project.github.io/main/images/Screenshot_20250912-105052_Settings.png",
+        "https://raw.githubusercontent.com/alphadroid-project/alphadroid-project.github.io/main/images/Screenshot_20250912-105101_Settings.png",
+    ],
+    "project blaze": [
+        "https://raw.githubusercontent.com/ProjectBlaze/ReactJS_Blaze_Website/master/public/images/Screenshots/home.png",
+        "https://raw.githubusercontent.com/ProjectBlaze/ReactJS_Blaze_Website/master/public/images/Screenshots/Settings.png",
+        "https://raw.githubusercontent.com/ProjectBlaze/ReactJS_Blaze_Website/master/public/images/Screenshots/about.png",
+        "https://raw.githubusercontent.com/ProjectBlaze/ReactJS_Blaze_Website/master/public/images/Screenshots/recent.png",
+    ],
 }
 
 
@@ -304,19 +328,32 @@ async def process_pipeline():
                     with conn.cursor() as cur:
                         cur.execute(
                             """
-                            SELECT rel.screenshots
-                            FROM releases rel
-                            JOIN device_roms dr ON rel.device_rom_id = dr.id
-                            WHERE dr.rom_project_id = %s
-                              AND jsonb_array_length(COALESCE(rel.screenshots, '[]'::jsonb)) > 0
-                            ORDER BY rel.id DESC
-                            LIMIT 1
+                            SELECT url
+                            FROM rom_project_media
+                            WHERE rom_project_id = %s
+                            ORDER BY sort_order ASC, id ASC
                             """,
                             (rom_id,),
                         )
-                        row = cur.fetchone()
-                        if row and row["screenshots"]:
-                            post.media_urls = list(row["screenshots"])
+                        media_rows = cur.fetchall()
+                        if media_rows:
+                            post.media_urls = [r["url"] for r in media_rows]
+                        else:
+                            cur.execute(
+                                """
+                                SELECT rel.screenshots
+                                FROM releases rel
+                                JOIN device_roms dr ON rel.device_rom_id = dr.id
+                                WHERE dr.rom_project_id = %s
+                                  AND jsonb_array_length(COALESCE(rel.screenshots, '[]'::jsonb)) > 0
+                                ORDER BY rel.id DESC
+                                LIMIT 1
+                                """,
+                                (rom_id,),
+                            )
+                            row = cur.fetchone()
+                            if row and row["screenshots"]:
+                                post.media_urls = list(row["screenshots"])
             if matched_dev:
                 dr_id = ensure_device_rom(
                     conn,
@@ -644,7 +681,10 @@ async def process_pipeline():
                     continue
                 else:
                     src_posts = [p for p in collected_posts if p.source_id == src["id"]]
-                    max_id = max((p.external_post_id for p in src_posts if p.external_post_id.isdigit()), key=int, default=None)
+                    seen_ids = [int(p.external_post_id) for p in src_posts if p.external_post_id.isdigit()]
+                    if src.get("_max_seen_id") and str(src["_max_seen_id"]).isdigit():
+                        seen_ids.append(int(src["_max_seen_id"]))
+                    max_id = str(max(seen_ids)) if seen_ids else None
                     mark_source_checked(conn, src["id"], max_id)
             cleanup_stats = run_cleanup_job(conn)
             log_automation(conn, run_id, "publish", f"Completed run; processed {len(collected_posts)} posts; cleanup={cleanup_stats}")

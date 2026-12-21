@@ -8,9 +8,10 @@ import {
   maintainers,
   releases,
   romProjectCategories,
+  romProjectMedia,
   romProjects,
 } from "@/db/schema";
-import { and, desc, eq, exists, ilike, inArray, ne, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, exists, ilike, inArray, ne, or, sql } from "drizzle-orm";
 
 export async function GET(req: NextRequest) {
   const { searchParams } = new URL(req.url);
@@ -118,30 +119,53 @@ export async function GET(req: NextRequest) {
     .orderBy(desc(sql`COALESCE(${releases.buildDate}, '0000-00-00')`), desc(releases.releaseDate))
     .limit(100);
 
-  // Attach categories per romProjectId
+  // Attach categories and ROM-level media fallback per romProjectId
   const romIds = [...new Set(rows.map((r) => r.romProjectId))];
   const catMap: Record<number, { name: string; slug: string }[]> = {};
+  const mediaMap: Record<number, string[]> = {};
   if (romIds.length > 0) {
-    const catRows = await db
-      .select({
-        romProjectId: romProjectCategories.romProjectId,
-        name: categories.name,
-        slug: categories.slug,
-      })
-      .from(romProjectCategories)
-      .innerJoin(categories, eq(romProjectCategories.categoryId, categories.id))
-      .where(inArray(romProjectCategories.romProjectId, romIds));
+    const [catRows, mediaRows] = await Promise.all([
+      db
+        .select({
+          romProjectId: romProjectCategories.romProjectId,
+          name: categories.name,
+          slug: categories.slug,
+        })
+        .from(romProjectCategories)
+        .innerJoin(categories, eq(romProjectCategories.categoryId, categories.id))
+        .where(inArray(romProjectCategories.romProjectId, romIds)),
+      db
+        .select({
+          romProjectId: romProjectMedia.romProjectId,
+          url: romProjectMedia.url,
+        })
+        .from(romProjectMedia)
+        .where(inArray(romProjectMedia.romProjectId, romIds))
+        .orderBy(asc(romProjectMedia.sortOrder)),
+    ]);
 
     for (const cr of catRows) {
       if (!catMap[cr.romProjectId]) catMap[cr.romProjectId] = [];
       catMap[cr.romProjectId].push({ name: cr.name, slug: cr.slug });
     }
+    for (const mr of mediaRows) {
+      if (!mediaMap[mr.romProjectId]) mediaMap[mr.romProjectId] = [];
+      mediaMap[mr.romProjectId].push(mr.url);
+    }
   }
 
-  let enriched = rows.map((r) => ({
-    ...r,
-    categories: catMap[r.romProjectId] ?? [],
-  }));
+  let enriched = rows.map((r) => {
+    const hasOwn = Array.isArray(r.screenshots) && r.screenshots.length > 0;
+    const fallback = !hasOwn ? mediaMap[r.romProjectId] ?? [] : [];
+    const screenshots = hasOwn ? r.screenshots : fallback;
+    return {
+      ...r,
+      screenshots,
+      screenshotCount: screenshots.length,
+      isRomFallback: !hasOwn && fallback.length > 0,
+      categories: catMap[r.romProjectId] ?? [],
+    };
+  });
 
   if (categorySlug) {
     enriched = enriched.filter((r) =>
