@@ -297,18 +297,6 @@ async def process_pipeline():
             continue
 
         with get_conn() as conn:
-            if not matched_dev and extracted.device_name and extracted.codenames and extracted.download_url:
-                auto_dev = ensure_brand_and_device(conn, extracted.device_name, extracted.codenames[0])
-                if auto_dev:
-                    matched_dev = auto_dev
-                    devices.append(auto_dev)
-                    codename_status, codename_note = verify_codename(
-                        matched_dev, devices, dl_url, post.raw_text, source_is_single_device=False
-                    )
-                    score, ver_status, notes = calculate_confidence_and_status(
-                        extracted, matched_dev, src["reliability_score"], link_ok, link_note, codename_status=codename_status
-                    )
-
             rom_id = resolve_or_create_rom_project(
                 conn,
                 extracted.rom_name or "Unknown ROM",
@@ -320,6 +308,29 @@ async def process_pipeline():
             if not rom_id:
                 logger.debug("Skipping unrecognized/unconfirmed ROM %r from %s", extracted.rom_name, src["name"])
                 continue
+
+            # Only auto-create a new device if this release will actually be published (never add a 0-ROM device)
+            if not matched_dev and extracted.device_name and extracted.codenames and extracted.download_url:
+                has_required_fields = bool(
+                    link_ok
+                    and extracted.android_version
+                    and (extracted.build_date or extracted.rom_version)
+                )
+                if has_required_fields:
+                    candidate_dev = {"codename": extracted.codenames[0].lower(), "aliases": []}
+                    cand_status, cand_note = verify_codename(
+                        candidate_dev, devices, dl_url, post.raw_text, source_is_single_device=False
+                    )
+                    cand_score, cand_ver_status, cand_notes = calculate_confidence_and_status(
+                        extracted, candidate_dev, src["reliability_score"], link_ok, link_note, codename_status=cand_status
+                    )
+                    if cand_ver_status in ("auto_published", "verified"):
+                        auto_dev = ensure_brand_and_device(conn, extracted.device_name, extracted.codenames[0])
+                        if auto_dev:
+                            matched_dev = auto_dev
+                            devices.append(auto_dev)
+                            codename_status, codename_note = cand_status, cand_note
+                            score, ver_status, notes = cand_score, cand_ver_status, cand_notes
             if not post.media_urls:
                 rom_key = (extracted.rom_name or "").strip().lower()
                 if rom_key in OFFICIAL_ROM_SCREENSHOTS:

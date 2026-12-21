@@ -73,6 +73,7 @@ export default async function HomePage() {
         )
       )
       .groupBy(devices.id, brands.id)
+      .having(sql`count(distinct ${releases.id}) > 0`)
       .orderBy(desc(sql`count(distinct ${releases.id})`))
       .limit(20),
 

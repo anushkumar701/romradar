@@ -3,8 +3,6 @@ import os
 import re
 import httpx
 
-from src.db import ensure_brand_and_device
-
 logger = logging.getLogger(__name__)
 
 
@@ -40,15 +38,18 @@ async def sync_official_catalog(conn) -> dict[str, int]:
         gh_headers["Authorization"] = f"Bearer {token}"
 
     async with httpx.AsyncClient(timeout=20.0, follow_redirects=True) as client:
-        # 1. LineageOS /api/v2/oems -> devices + LineageOS OTA v2 sources
+        with conn.cursor() as cur:
+            cur.execute("SELECT id, LOWER(codename) AS codename FROM devices WHERE is_active = true")
+            dev_by_code = {r["codename"]: r["id"] for r in cur.fetchall()}
+
+        # 1. LineageOS /api/v2/oems -> link LineageOS OTA v2 sources for known devices (never create 0-ROM devices)
         try:
             resp = await client.get("https://download.lineageos.org/api/v2/oems", headers=headers)
             if resp.status_code == 200:
                 entries = parse_lineageos_oems(resp.json())
-                for oem_name, code, dev_name in entries:
-                    full_name = dev_name if oem_name.lower() in dev_name.lower() else f"{oem_name} {dev_name}".strip()
-                    dev = ensure_brand_and_device(conn, full_name, code)
-                    if not dev:
+                for _oem_name, code, _dev_name in entries:
+                    dev_id = dev_by_code.get(code)
+                    if not dev_id:
                         continue
                     stats["devices_ensured"] += 1
                     ota_url = f"https://download.lineageos.org/api/v2/devices/{code}/builds"
@@ -71,15 +72,12 @@ async def sync_official_catalog(conn) -> dict[str, int]:
                             src_id = cur.fetchone()["id"]
                         cur.execute(
                             "INSERT INTO source_devices (source_id, device_id) VALUES (%s, %s) ON CONFLICT DO NOTHING",
-                            (src_id, dev["id"]),
+                            (src_id, dev_id),
                         )
         except Exception as e:
             logger.warning("LineageOS catalog sync failed: %s", e)
 
         # 2. crDroid 15.0 & Evolution X vic OTA repos -> link OTA JSON sources to known devices
-        with conn.cursor() as cur:
-            cur.execute("SELECT id, LOWER(codename) AS codename FROM devices WHERE is_active = true")
-            dev_by_code = {r["codename"]: r["id"] for r in cur.fetchall()}
 
         for label, api_url, raw_prefix, rel_score in (
             (

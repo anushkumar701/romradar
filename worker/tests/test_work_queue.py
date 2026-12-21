@@ -108,3 +108,48 @@ def test_parse_lineageos_oems():
     assert ("Google", "shiba", "Pixel 8") in parsed
     assert ("Google", "husky", "Pixel 8 Pro") in parsed
     assert ("Xiaomi", "marble", "POCO F5") in parsed
+
+
+def test_catalog_sync_does_not_create_zero_rom_devices():
+    import asyncio
+    from unittest.mock import AsyncMock, patch
+    from src.queue.catalog_sync import sync_official_catalog
+
+    class _Cur:
+        def __init__(self):
+            self.sqls = []
+        def __enter__(self):
+            return self
+        def __exit__(self, *a):
+            return False
+        def execute(self, sql, params=None):
+            self.sqls.append(sql)
+        def fetchall(self):
+            return [{"id": 1, "codename": "shiba"}]
+        def fetchone(self):
+            return {"id": 99}
+
+    class _Conn:
+        def __init__(self):
+            self.c = _Cur()
+        def cursor(self):
+            return self.c
+
+    class _Resp:
+        def __init__(self, status_code, payload):
+            self.status_code = status_code
+            self._payload = payload
+        def json(self):
+            return self._payload
+
+    async def fake_get(self, url, **kwargs):
+        if "lineageos.org" in url:
+            return _Resp(200, [{"name": "Google", "devices": [{"model": "shiba", "name": "Pixel 8"}, {"model": "unknown_zero", "name": "Unknown Zero"}]}])
+        return _Resp(200, [])
+
+    conn = _Conn()
+    with patch("httpx.AsyncClient.get", new=fake_get):
+        stats = asyncio.run(sync_official_catalog(conn))
+
+    assert stats["devices_ensured"] == 1
+    assert not any("INSERT INTO devices" in s for s in conn.c.sqls)

@@ -1,7 +1,7 @@
 import type { MetadataRoute } from "next";
-import { desc, inArray } from "drizzle-orm";
+import { and, desc, eq, exists, inArray } from "drizzle-orm";
 import { db } from "@/db";
-import { devices, releases } from "@/db/schema";
+import { deviceRoms, devices, releases } from "@/db/schema";
 
 export const dynamic = "force-dynamic";
 
@@ -25,7 +25,23 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
 
   try {
     const [allDevices, latestReleases] = await Promise.all([
-      db.select({ codename: devices.codename }).from(devices),
+      db
+        .select({ codename: devices.codename })
+        .from(devices)
+        .where(
+          exists(
+            db
+              .select({ id: releases.id })
+              .from(releases)
+              .innerJoin(deviceRoms, eq(releases.deviceRomId, deviceRoms.id))
+              .where(
+                and(
+                  eq(deviceRoms.deviceId, devices.id),
+                  inArray(releases.verificationStatus, ["auto_published", "verified"])
+                )
+              )
+          )
+        ),
       db
         .select({ id: releases.id, updatedAt: releases.updatedAt })
         .from(releases)

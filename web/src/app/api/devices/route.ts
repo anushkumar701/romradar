@@ -108,8 +108,11 @@ export async function GET(req: NextRequest) {
     }
   }
 
+  const includeEmpty = searchParams.get("includeEmpty") === "true";
+  const visibleDevices = includeEmpty ? rows : rows.filter((r) => r.romCount > 0);
+
   return NextResponse.json({
-    devices: rows,
+    devices: visibleDevices,
     brands: allBrands,
     unavailableRoms,
     notFoundRoms,
