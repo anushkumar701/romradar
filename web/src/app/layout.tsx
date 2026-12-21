@@ -12,10 +12,29 @@ const inter = Inter({
   display: "swap",
 });
 
+const siteUrl = (
+  process.env.NEXT_PUBLIC_SITE_URL || "https://romradar.vercel.app"
+).replace(/\/$/, "");
+
 export const metadata: Metadata = {
+  metadataBase: new URL(siteUrl),
   title: "ROMRadar — Android Custom ROM Discovery Platform",
   description:
     "Discover verified custom ROMs, recovery images, firmware requirements, and release history for Android devices.",
+  alternates: {
+    canonical: "./",
+  },
+  openGraph: {
+    title: "ROMRadar — Android Custom ROM Discovery Platform",
+    description:
+      "Discover verified custom ROMs, recovery images, firmware requirements, and release history for Android devices.",
+    type: "website",
+    siteName: "ROMRadar",
+  },
+  robots: {
+    index: true,
+    follow: true,
+  },
   manifest: "/manifest.json",
 };
 
@@ -54,10 +73,32 @@ export default async function RootLayout({
             __html: `try{var t=localStorage.getItem('romradar_theme');if(t==='light'||t==='dark'){document.documentElement.dataset.theme=t;}}catch(e){}`,
           }}
         />
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{
+            __html: JSON.stringify({
+              "@context": "https://schema.org",
+              "@type": "WebSite",
+              name: "ROMRadar",
+              url: siteUrl,
+              potentialAction: {
+                "@type": "SearchAction",
+                target: `${siteUrl}/roms?q={search_term_string}`,
+                "query-input": "required name=search_term_string",
+              },
+            }),
+          }}
+        />
       </head>
       <body className="min-h-screen flex flex-col bg-[var(--bg)] text-[var(--text)]">
+        <a
+          href="#main-content"
+          className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:px-4 focus:py-2 focus:rounded-lg focus:bg-[var(--accent)] focus:text-[var(--accent-fg)] focus:font-semibold"
+        >
+          Skip to main content
+        </a>
         <Navbar />
-        <main className="flex-1 w-full max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+        <main id="main-content" className="flex-1 w-full max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
           {children}
         </main>
         <Analytics />
