@@ -92,6 +92,12 @@ async def sync_official_catalog(conn) -> dict[str, int]:
                 "https://raw.githubusercontent.com/Evolution-X/OTA/vic/builds/",
                 98,
             ),
+            (
+                "Project Infinity-X Official OTA",
+                "https://api.github.com/repos/ProjectInfinity-X/official_devices/contents/gapps",
+                "https://raw.githubusercontent.com/ProjectInfinity-X/official_devices/17/gapps/",
+                97,
+            ),
         ):
             try:
                 resp = await client.get(api_url, headers=gh_headers)

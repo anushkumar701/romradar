@@ -79,3 +79,34 @@ def test_parse_evox_ota():
     assert sr["codenames"] == ["marble"]
     assert sr["android_version"] == "15"
     assert sr["rom_version"] == "10.2"
+
+
+def test_parse_infinityx_ota():
+    from src.collectors.ota.infinityx import parse_infinityx_ota
+
+    sample = {
+        "response": [
+            {
+                "filename": "Project_Infinity-X-2.9-marble-15.05.2025-GAPPS-OFFICIAL.zip",
+                "download": "https://sourceforge.net/projects/infinity-x/files/marble/15/gapps/Project_Infinity-X-2.9-marble-15.05.2025-GAPPS-OFFICIAL.zip",
+                "timestamp": 1747267200,
+                "md5": "abcd1234",
+                "size": 2500000000,
+                "version": "2.9",
+            }
+        ]
+    }
+    src = {
+        "id": 13,
+        "url": "https://raw.githubusercontent.com/ProjectInfinity-X/official_devices/17/gapps/marble.json",
+        "metadata": {},
+    }
+    posts = parse_infinityx_ota(sample, src)
+    assert len(posts) == 1
+    sr = posts[0].extra["structured_release"]
+    assert sr["rom_name"] == "Project Infinity-X"
+    assert sr["codenames"] == ["marble"]
+    assert sr["android_version"] == "15"
+    assert sr["rom_version"] == "2.9"
+    assert sr["build_date"] == "2025-05-15"
+    assert sr["variant"] == "gapps"

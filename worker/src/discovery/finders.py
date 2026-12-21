@@ -64,7 +64,7 @@ async def find_candidates_via_telethon_search(
 
 
 async def find_candidates_from_official_websites(devices: list[dict], max_devices: int = 5) -> list[dict]:
-    """Extract support/update t.me links from official ROM device pages (crdroid.net, evolution-x.org)."""
+    """Extract support/update t.me links from official ROM device pages & OTA JSONs."""
     candidates: list[dict] = []
     seen: set[str] = set()
     async with httpx.AsyncClient(timeout=10.0, follow_redirects=True) as client:
@@ -74,6 +74,8 @@ async def find_candidates_from_official_websites(devices: list[dict], max_device
                 f"https://crdroid.net/{code}/12",
                 f"https://crdroid.net/{code}/11",
                 f"https://evolution-x.org/devices/{code}",
+                f"https://raw.githubusercontent.com/ProjectInfinity-X/official_devices/17/devices/{code}.json",
+                f"https://raw.githubusercontent.com/crdroidandroid/android_vendor_crDroidOTA/15.0/{code}.json",
             ):
                 try:
                     resp = await client.get(page_url, headers={"User-Agent": "ROMRadar-Discovery/1.0"})
