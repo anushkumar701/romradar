@@ -147,6 +147,8 @@ async def process_pipeline():
                 conn.commit()
         except Exception as e:
             logger.error("Telegram batch failed (external sources unaffected): %s", e)
+            for s in tg_sources:
+                failed_source_ids.add(s["id"])
 
     source_map = {s["id"]: s for s in sources}
     # Interleave posts round-robin by source_id so no channel or device is ever starved
@@ -166,10 +168,13 @@ async def process_pipeline():
     verified_url_cache: dict[str, tuple[bool, str]] = {}
     run_deadline = time.monotonic() + 15 * 60
     processed_count = 0
+    unprocessed_source_ids: set[int] = set()
 
-    for post in collected_posts:
+    for idx, post in enumerate(collected_posts):
         if time.monotonic() > run_deadline:
             logger.warning("Soft run time budget (15m) reached after %d posts; finishing cleanly.", processed_count)
+            for rem in collected_posts[idx:]:
+                unprocessed_source_ids.add(rem.source_id)
             break
         processed_count += 1
         src = source_map[post.source_id]
@@ -213,7 +218,17 @@ async def process_pipeline():
             link_ok, link_note = await verify_download_url(dl_url)
             if dl_url:
                 verified_url_cache[dl_url] = (link_ok, link_note)
-        source_single_device = bool(src.get("type") in ("ota_json", "sourceforge") or len(extracted.codenames) == 1 and src.get("name", "").lower().find(matched_dev["codename"].lower() if matched_dev else "__none__") >= 0)
+        dev_code_low = matched_dev["codename"].lower() if matched_dev else "__none__"
+        src_url_low = (src.get("url") or "").lower()
+        src_name_low = (src.get("name") or "").lower()
+        sf_scoped_to_dev = src.get("type") == "sourceforge" and (
+            f"path=/{dev_code_low}" in src_url_low or f"({dev_code_low})" in src_name_low
+        )
+        source_single_device = bool(
+            src.get("type") == "ota_json"
+            or sf_scoped_to_dev
+            or (len(extracted.codenames) == 1 and dev_code_low in src_name_low)
+        )
         codename_status, codename_note = verify_codename(
             matched_dev,
             devices,
@@ -475,19 +490,22 @@ async def process_pipeline():
                 cur.execute("UPDATE devices SET last_checked_at = NOW() WHERE id = %s", (matched_dev["id"],))
                 cur.execute("UPDATE rom_projects SET last_checked_at = NOW() WHERE id = %s", (rom_id,))
 
-            if ver_status == "auto_published" and not dup_id and matched_dev:
-                dispatch_notifications(
-                    conn,
-                    release_id,
-                    matched_dev["id"],
-                    rom_id,
-                    matched_dev["name"],
-                    extracted.rom_name or "Custom ROM",
-                    extracted.rom_version,
-                    extracted.android_version,
-                )
-
             conn.commit()
+
+            if ver_status == "auto_published" and not dup_id and matched_dev:
+                try:
+                    dispatch_notifications(
+                        conn,
+                        release_id,
+                        matched_dev["id"],
+                        rom_id,
+                        matched_dev["name"],
+                        extracted.rom_name or "Custom ROM",
+                        extracted.rom_version,
+                        extracted.android_version,
+                    )
+                except Exception as ne:
+                    logger.warning("Notification dispatch failed for release %s: %s", release_id, ne)
 
     # Re-verify the 40 oldest-checked links per run (hide after 2 consecutive dead checks, auto-restore when alive)
     if not settings.dry_run:
@@ -621,6 +639,9 @@ async def process_pipeline():
             for src in sources:
                 if src["id"] in failed_source_ids:
                     record_source_failure(conn, src["id"])
+                elif src["id"] in unprocessed_source_ids:
+                    # Do not advance cursor past unprocessed posts when budget stops early
+                    continue
                 else:
                     src_posts = [p for p in collected_posts if p.source_id == src["id"]]
                     max_id = max((p.external_post_id for p in src_posts if p.external_post_id.isdigit()), key=int, default=None)

@@ -190,8 +190,8 @@ async def collect_telegram_source(
         return [], []
 
     last_msg_id = int(source["last_message_id"]) if source.get("last_message_id") else 0
-    # Backfill up to 100 recent messages for new/unpopulated channels
-    needs_backfill = len(known_post_ids) < 20
+    # Backfill up to 100 recent messages only on first-ever read (when last_message_id is unset)
+    needs_backfill = len(known_post_ids) < 20 and not source.get("last_message_id")
     fetch_min_id = 0 if needs_backfill else last_msg_id
     fetch_limit = max(settings.telegram_max_messages_per_source, 100) if needs_backfill else settings.telegram_max_messages_per_source
 
@@ -250,7 +250,7 @@ async def collect_telegram_source(
                     deleted_ids.append(str(pid))
                 else:
                     fetched_map[pid] = m
-                    text = m.message or ""
+                    text = _expand_telethon_entities(m.message or "", getattr(m, "entities", None))
                     if m.edit_date and text.strip():
                         post_url = (
                             f"https://t.me/{username}/{m.id}"

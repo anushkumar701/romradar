@@ -236,7 +236,7 @@ def cleanup_done_work_items(conn, retention_days: int = DEFAULT_QUEUE_CONFIG.don
         return cur.rowcount
 
 
-async def execute_task(conn, task: dict, devices: list[dict], rom_catalog: list[dict]) -> dict:
+async def execute_task(conn, task: dict, devices: list[dict], rom_catalog: list[dict], tg_client=None) -> dict:
     kind = task["kind"]
     tid = task["target_id"]
 
@@ -292,7 +292,14 @@ async def execute_task(conn, task: dict, devices: list[dict], rom_catalog: list[
         dev = next((d for d in devices if d["id"] == tid), None)
         if not dev:
             return {"skipped": "device_not_found"}
-        res = await run_device_discovery_slot(conn, devices, rom_catalog, target_codenames=[dev["codename"]], dry_run=False)
+        res = await run_device_discovery_slot(
+            conn,
+            devices,
+            rom_catalog,
+            target_codenames=[dev["codename"]],
+            dry_run=False,
+            tg_client=tg_client,
+        )
         return {"candidates": len(res), "activated": sum(1 for r in res if r["result"].passed)}
 
     if kind in ("ota_collect", "tg_group_collect"):
@@ -311,7 +318,18 @@ async def execute_task(conn, task: dict, devices: list[dict], rom_catalog: list[
             posts = await collect_github_releases(src)
         elif src["type"] in ("sourceforge", "xda", "website"):
             posts = await collect_rss_or_web(src)
-        mark_source_checked(conn, tid)
+        elif src["type"] in ("telegram_channel", "telegram_group"):
+            from src.collectors.telegram_mtproto import (
+                collect_telegram_public_preview,
+                collect_telegram_source,
+            )
+            from src.db import fetch_known_post_ids
+            if tg_client is not None:
+                posts, _ = await collect_telegram_source(tg_client, src, fetch_known_post_ids(conn, tid))
+            elif src["type"] == "telegram_channel":
+                posts = await collect_telegram_public_preview(src)
+        # Keep last_message_id unchanged here so full pipeline.runner ingests/extracts posts safely
+        mark_source_checked(conn, tid, None)
         return {"collected": len(posts)}
 
     return {"skipped": f"unhandled_{kind}"}
@@ -331,10 +349,10 @@ async def run_queue_worker(
         else:
             budget_seconds = config.daytime_budget_sec
 
-    allowed_kinds = (
+    allowed_kinds = list(
         TELEGRAM_KINDS if mode == "nightly_tg"
-        else NON_TELEGRAM_KINDS if mode == "shard"
-        else COLLECTION_KINDS + DISCOVERY_KINDS + MAINTENANCE_KINDS
+        else MAINTENANCE_KINDS if mode == "maintenance"
+        else NON_TELEGRAM_KINDS
     )
 
     deadline = time.monotonic() + budget_seconds
@@ -345,47 +363,68 @@ async def run_queue_worker(
         devices = fetch_all_devices(conn)
         rom_catalog = fetch_rom_catalog(conn)
 
-    while time.monotonic() < deadline:
-        with get_conn() as conn:
-            task = claim_next_task(conn, worker_id, allowed_kinds, lease_seconds=config.lease_seconds)
-            conn.commit()
-        if not task:
-            break
+    tg_client = None
+    if mode == "nightly_tg":
+        from src.config import settings
+        if settings.telegram_api_id and settings.telegram_api_hash and settings.telegram_session_string:
+            from telethon import TelegramClient
+            from telethon.sessions import StringSession
+            tg_client = TelegramClient(
+                StringSession(settings.telegram_session_string.strip()),
+                settings.telegram_api_id,
+                settings.telegram_api_hash.strip(),
+            )
+            await tg_client.connect()
+            if not await tg_client.is_user_authorized():
+                await tg_client.disconnect()
+                tg_client = None
 
-        if task["kind"] == "tg_device_search" and tg_searches_done >= config.daily_tg_search_cap:
-            with get_conn() as conn:
-                release_unfinished_leases(conn, worker_id)
-                conn.commit()
-            break
-
-        with get_conn() as conn:
-            p90 = get_kind_p90_seconds(conn, task["kind"])
-        if (deadline - time.monotonic()) < p90 and processed > 0:
-            with get_conn() as conn:
-                release_unfinished_leases(conn, worker_id)
-                conn.commit()
-            break
-
-        t0 = time.monotonic()
-        try:
-            with get_conn() as conn:
-                res = await execute_task(conn, task, devices, rom_catalog)
-                dur_ms = int((time.monotonic() - t0) * 1000)
-                complete_task(conn, task["id"], res, dur_ms)
-                conn.commit()
-            processed += 1
-            if task["kind"] == "tg_device_search":
-                tg_searches_done += 1
-                await asyncio.sleep(config.min_tg_search_delay_sec)
-        except Exception as e:
-            err_str = str(e)
-            fw = getattr(e, "seconds", None)
-            with get_conn() as conn:
-                fail_task(conn, task["id"], err_str, task["attempts"], flood_wait_seconds=fw)
-                conn.commit()
-            if fw is not None:
-                logger.warning("FloodWaitError (%ss): stopping Telegram slot for this run", fw)
+    try:
+        while time.monotonic() < deadline:
+            active_kinds = [
+                k for k in allowed_kinds
+                if not (k == "tg_device_search" and tg_searches_done >= config.daily_tg_search_cap)
+            ]
+            if not active_kinds:
                 break
+
+            with get_conn() as conn:
+                task = claim_next_task(conn, worker_id, active_kinds, lease_seconds=config.lease_seconds)
+                conn.commit()
+            if not task:
+                break
+
+            with get_conn() as conn:
+                p90 = get_kind_p90_seconds(conn, task["kind"])
+            if (deadline - time.monotonic()) < p90 and processed > 0:
+                with get_conn() as conn:
+                    release_unfinished_leases(conn, worker_id)
+                    conn.commit()
+                break
+
+            t0 = time.monotonic()
+            try:
+                with get_conn() as conn:
+                    res = await execute_task(conn, task, devices, rom_catalog, tg_client=tg_client)
+                    dur_ms = int((time.monotonic() - t0) * 1000)
+                    complete_task(conn, task["id"], res, dur_ms)
+                    conn.commit()
+                processed += 1
+                if task["kind"] == "tg_device_search":
+                    tg_searches_done += 1
+                    await asyncio.sleep(config.min_tg_search_delay_sec)
+            except Exception as e:
+                err_str = str(e)
+                fw = getattr(e, "seconds", None)
+                with get_conn() as conn:
+                    fail_task(conn, task["id"], err_str, task["attempts"], flood_wait_seconds=fw)
+                    conn.commit()
+                if fw is not None:
+                    logger.warning("FloodWaitError (%ss): stopping Telegram slot for this run", fw)
+                    break
+    finally:
+        if tg_client is not None:
+            await tg_client.disconnect()
 
     with get_conn() as conn:
         release_unfinished_leases(conn, worker_id)

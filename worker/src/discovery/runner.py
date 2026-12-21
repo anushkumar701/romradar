@@ -84,6 +84,7 @@ def register_discovery_result(conn, candidate: dict, result) -> None:
                 )
                 VALUES ('telegram_channel', %s, %s, %s, 50, 'auto_discovered', false, %s, %s, NOW(), 'dead', 1, NOW() + INTERVAL '1 day')
                 ON CONFLICT (url) DO UPDATE SET
+                    is_active = false,
                     validation_state = 'dead',
                     validated_at = NOW(),
                     consecutive_failures = sources.consecutive_failures + 1,
@@ -100,6 +101,7 @@ def register_discovery_result(conn, candidate: dict, result) -> None:
                 )
                 VALUES ('telegram_channel', %s, %s, %s, 50, 'auto_discovered', false, %s, %s, NOW(), 'rejected', NOW() + INTERVAL '60 days')
                 ON CONFLICT (url) DO UPDATE SET
+                    is_active = false,
                     validation_state = 'rejected',
                     discovery_score = EXCLUDED.discovery_score,
                     validated_at = NOW(),
@@ -115,10 +117,11 @@ async def run_device_discovery_slot(
     rom_catalog: list[dict],
     target_codenames: list[str] | None = None,
     dry_run: bool = False,
+    tg_client=None,
 ) -> list[dict]:
     """
     Rotated discovery slot: finds and validates public Telegram channels for up to 5 devices
-    without joining any channel.
+    without joining any channel. Reuses tg_client if provided to avoid concurrent sessions.
     """
     if target_codenames:
         targets = [d for d in all_devices if d["codename"].lower() in {c.lower() for c in target_codenames}]
@@ -129,7 +132,17 @@ async def run_device_discovery_slot(
         return []
 
     candidates: list[dict] = []
-    if settings.telegram_api_id and settings.telegram_api_hash and settings.telegram_session_string:
+    searched_ids: set[int] = set()
+    if tg_client is not None:
+        try:
+            candidates.extend(
+                await find_candidates_via_telethon_search(
+                    tg_client, targets, max_devices=len(targets), searched_device_ids=searched_ids
+                )
+            )
+        except Exception as e:
+            logger.warning("Telethon discovery search skipped: %s", e)
+    elif settings.telegram_api_id and settings.telegram_api_hash and settings.telegram_session_string:
         client = TelegramClient(
             StringSession(settings.telegram_session_string),
             settings.telegram_api_id,
@@ -138,7 +151,11 @@ async def run_device_discovery_slot(
         try:
             await client.connect()
             if await client.is_user_authorized():
-                candidates.extend(await find_candidates_via_telethon_search(client, targets, max_devices=len(targets)))
+                candidates.extend(
+                    await find_candidates_via_telethon_search(
+                        client, targets, max_devices=len(targets), searched_device_ids=searched_ids
+                    )
+                )
         except Exception as e:
             logger.warning("Telethon discovery search skipped: %s", e)
         finally:
@@ -146,10 +163,15 @@ async def run_device_discovery_slot(
 
     candidates.extend(await find_candidates_from_official_websites(targets, max_devices=len(targets)))
 
-    # Deduplicate candidates and skip recently rejected URLs
+    # Deduplicate candidates and skip active, recently rejected, or backing-off dead URLs
     with conn.cursor() as cur:
         cur.execute(
-            "SELECT url FROM sources WHERE (validation_state = 'rejected' AND rejected_until > NOW()) OR is_active = true"
+            """
+            SELECT url FROM sources
+            WHERE is_active = true
+               OR (validation_state = 'rejected' AND rejected_until > NOW())
+               OR (validation_state = 'dead' AND next_retry_at > NOW())
+            """
         )
         skip_urls = {r["url"] for r in cur.fetchall()}
 
@@ -175,9 +197,12 @@ async def run_device_discovery_slot(
             register_discovery_result(conn, cand, res)
 
     if not dry_run:
+        updated_ids = searched_ids if searched_ids else {d["id"] for d in targets}
+        if not tg_client and not (settings.telegram_api_id and settings.telegram_api_hash and settings.telegram_session_string):
+            updated_ids = {d["id"] for d in targets}
         with conn.cursor() as cur:
-            for d in targets:
-                cur.execute("UPDATE devices SET last_discovery_at = NOW() WHERE id = %s", (d["id"],))
+            for did in updated_ids:
+                cur.execute("UPDATE devices SET last_discovery_at = NOW() WHERE id = %s", (did,))
         conn.commit()
 
     return results

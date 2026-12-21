@@ -12,7 +12,7 @@ on:
         default: 'false'
 
 concurrency:
-  group: collect-roms
+  group: romradar-collector
   cancel-in-progress: false
 
 jobs:

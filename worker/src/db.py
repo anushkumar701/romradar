@@ -296,11 +296,11 @@ def run_cleanup_job(conn) -> dict[str, int]:
         cur.execute(
             f"""
             UPDATE source_posts sp
-            SET raw_text = NULL
+            SET raw_text = ''
             FROM releases r
             WHERE sp.release_id = r.id
               AND r.verification_status IN ('auto_published', 'verified')
-              AND sp.raw_text IS NOT NULL
+              AND sp.raw_text != ''
               AND sp.fetched_at < NOW() - INTERVAL '{raw_days} days'
             """
         )

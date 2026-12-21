@@ -6,7 +6,7 @@ on:
   workflow_dispatch:
 
 concurrency:
-  group: collect-nightly
+  group: romradar-collector
   cancel-in-progress: false
 
 jobs:

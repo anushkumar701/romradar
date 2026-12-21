@@ -36,6 +36,8 @@ def test_cleanup_job_normal_and_aggressive_thresholds():
     assert "automation_logs" in stats_normal
     assert any("INTERVAL '14 days'" in q for q in normal_conn.cur.queries)
     assert any("INTERVAL '30 days'" in q for q in normal_conn.cur.queries)
+    assert any("SET raw_text = ''" in q for q in normal_conn.cur.queries)
+    assert not any("SET raw_text = NULL" in q for q in normal_conn.cur.queries)
 
     big_conn = _FakeConn(mb_size=400.0)
     run_cleanup_job(big_conn)

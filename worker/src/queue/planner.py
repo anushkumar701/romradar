@@ -20,17 +20,25 @@ def compute_priority(
     return int(tier_weight) + bonus + aging
 
 
-def reclaim_expired_leases(conn) -> int:
+def reclaim_expired_leases(
+    conn,
+    max_attempts: int = DEFAULT_QUEUE_CONFIG.max_attempts,
+    defer_days: int = DEFAULT_QUEUE_CONFIG.defer_days,
+) -> int:
     with conn.cursor() as cur:
         cur.execute(
             """
             UPDATE work_items
-            SET state = 'pending',
+            SET attempts = attempts + 1,
+                state = CASE WHEN attempts + 1 >= %s THEN 'deferred' ELSE 'pending' END,
+                next_run_at = CASE WHEN attempts + 1 >= %s THEN NOW() + (%s * INTERVAL '1 day') ELSE next_run_at END,
+                last_error = CASE WHEN attempts + 1 >= %s THEN 'Lease expired repeatedly (worker killed/timed out)' ELSE last_error END,
                 claimed_by = NULL,
                 lease_expires_at = NULL,
                 updated_at = NOW()
             WHERE state = 'running' AND lease_expires_at < NOW()
-            """
+            """,
+            (max_attempts, max_attempts, defer_days, max_attempts),
         )
         return cur.rowcount
 

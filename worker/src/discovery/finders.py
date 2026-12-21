@@ -1,3 +1,4 @@
+import asyncio
 import logging
 import re
 import httpx
@@ -16,6 +17,8 @@ async def find_candidates_via_telethon_search(
     client,
     devices: list[dict],
     max_devices: int = 5,
+    searched_device_ids: set[int] | None = None,
+    delay_seconds: float = 3.0,
 ) -> list[dict]:
     """
     Use Telethon contacts.SearchRequest (public channels only) for rotated devices.
@@ -23,9 +26,14 @@ async def find_candidates_via_telethon_search(
     """
     candidates: list[dict] = []
     seen_handles: set[str] = set()
+    first_call = True
     for dev in devices[:max_devices]:
         queries = build_device_search_queries(dev)
+        dev_completed = True
         for q in queries[:4]:
+            if not first_call and delay_seconds > 0:
+                await asyncio.sleep(delay_seconds)
+            first_call = False
             try:
                 res = await client(SearchRequest(q=q, limit=8))
                 for ch in getattr(res, "chats", []) or []:
@@ -46,9 +54,12 @@ async def find_candidates_via_telethon_search(
                     )
             except FloodWaitError as e:
                 logger.warning("Discovery stopping for this run due to FloodWaitError (%ss)", e.seconds)
+                dev_completed = False
                 return candidates
             except Exception as e:
                 logger.debug("Telethon search error for %r: %s", q, e)
+        if dev_completed and searched_device_ids is not None:
+            searched_device_ids.add(dev["id"])
     return candidates
 
 
@@ -60,6 +71,7 @@ async def find_candidates_from_official_websites(devices: list[dict], max_device
         for dev in devices[:max_devices]:
             code = dev["codename"].lower()
             for page_url in (
+                f"https://crdroid.net/{code}/12",
                 f"https://crdroid.net/{code}/11",
                 f"https://evolution-x.org/devices/{code}",
             ):
