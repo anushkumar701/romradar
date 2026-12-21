@@ -318,7 +318,7 @@ def run_cleanup_job(conn) -> dict[str, int]:
 
         cur.execute(
             """
-            UPDATE submissions
+            UPDATE user_submissions
             SET status = 'rejected'
             WHERE status = 'pending' AND created_at < NOW() - INTERVAL '14 days'
             """
