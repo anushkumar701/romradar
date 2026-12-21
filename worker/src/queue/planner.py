@@ -170,6 +170,46 @@ def plan_work_items(conn, config: QueueConfig = DEFAULT_QUEUE_CONFIG) -> dict:
             if _enqueue(conn, "cleanup", "system", 1, 15):
                 enqueued["cleanup"] = 1
 
+        # 7. Weekly website & Telegram enrichment tasks (rotated)
+        cur.execute(
+            """
+            SELECT id
+            FROM rom_projects
+            WHERE website_url IS NOT NULL AND website_url LIKE 'https://%'
+              AND status != 'candidate'
+              AND NOT EXISTS (
+                SELECT 1 FROM work_items wi
+                WHERE wi.kind = 'enrich_website' AND wi.target_type = 'rom_project'
+                  AND wi.target_id = rom_projects.id
+                  AND wi.state = 'done' AND wi.updated_at > NOW() - INTERVAL '7 days'
+              )
+            ORDER BY id ASC
+            LIMIT 10
+            """
+        )
+        for row in cur.fetchall():
+            if _enqueue(conn, "enrich_website", "rom_project", row["id"], 25):
+                enqueued["enrich_website"] = enqueued.get("enrich_website", 0) + 1
+
+        cur.execute(
+            """
+            SELECT id
+            FROM sources
+            WHERE is_active = true AND type IN ('telegram_channel', 'telegram_group')
+              AND NOT EXISTS (
+                SELECT 1 FROM work_items wi
+                WHERE wi.kind = 'enrich_telegram' AND wi.target_type = 'source'
+                  AND wi.target_id = sources.id
+                  AND wi.state = 'done' AND wi.updated_at > NOW() - INTERVAL '7 days'
+              )
+            ORDER BY id ASC
+            LIMIT 10
+            """
+        )
+        for row in cur.fetchall():
+            if _enqueue(conn, "enrich_telegram", "source", row["id"], 20):
+                enqueued["enrich_telegram"] = enqueued.get("enrich_telegram", 0) + 1
+
         # Count pending non-Telegram tasks for dynamic GitHub Actions matrix sharding
         cur.execute(
             """

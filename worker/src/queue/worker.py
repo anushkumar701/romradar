@@ -332,6 +332,57 @@ async def execute_task(conn, task: dict, devices: list[dict], rom_catalog: list[
         mark_source_checked(conn, tid, None)
         return {"collected": len(posts)}
 
+    if kind == "enrich_website":
+        from src.enrichment.website import enrich_website
+        from src.enrichment.provenance import upsert_field_provenance
+        with conn.cursor() as cur:
+            cur.execute("SELECT id, website_url FROM rom_projects WHERE id = %s", (tid,))
+            proj = cur.fetchone()
+        if not proj or not proj["website_url"]:
+            return {"skipped": "no_website_url"}
+        res = await enrich_website(proj["website_url"])
+        saved = 0
+        for f in res.fields:
+            upsert_field_provenance(
+                conn,
+                "rom_project",
+                proj["id"],
+                f.field,
+                f.value,
+                f.source_url,
+                "official_website",
+                f.confidence,
+                f.evidence_hash,
+            )
+            saved += 1
+        return {"status": res.status, "fields_saved": saved}
+
+    if kind == "enrich_telegram":
+        from src.enrichment.telegram import enrich_telegram_public
+        from src.enrichment.provenance import upsert_field_provenance
+        with conn.cursor() as cur:
+            cur.execute("SELECT id, url, type FROM sources WHERE id = %s", (tid,))
+            src = cur.fetchone()
+        if not src or not src["url"]:
+            return {"skipped": "no_source_url"}
+        res = await enrich_telegram_public(src["url"])
+        src_type = "community_group" if src["type"] == "telegram_group" else "official_telegram"
+        saved = 0
+        for f in res.fields:
+            upsert_field_provenance(
+                conn,
+                "source",
+                src["id"],
+                f.field,
+                f.value,
+                f.source_url,
+                src_type,
+                f.confidence,
+                f.evidence_hash,
+            )
+            saved += 1
+        return {"status": res.status, "fields_saved": saved, "candidates": len(res.candidate_links)}
+
     return {"skipped": f"unhandled_{kind}"}
 
 

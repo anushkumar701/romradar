@@ -529,3 +529,28 @@ export const workItems = pgTable(
     index("work_items_sched_idx").on(table.state, table.nextRunAt, table.priority),
   ]
 );
+
+export const fieldProvenance = pgTable(
+  "field_provenance",
+  {
+    id: serial("id").primaryKey(),
+    entityType: text("entity_type").notNull(),
+    entityId: integer("entity_id").notNull(),
+    field: text("field").notNull(),
+    value: jsonb("value").notNull(),
+    sourceUrl: text("source_url").notNull(),
+    sourceType: text("source_type").notNull(),
+    fetchedAt: timestamp("fetched_at").defaultNow().notNull(),
+    confidence: integer("confidence").default(80).notNull(),
+    evidenceHash: text("evidence_hash").notNull(),
+    status: text("status").default("active").notNull(),
+  },
+  (table) => [
+    index("field_provenance_entity_idx").on(
+      table.entityType,
+      table.entityId,
+      table.field,
+      table.status
+    ),
+  ]
+);

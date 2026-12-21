@@ -8,6 +8,7 @@ import {
   brands,
   deviceRoms,
   devices,
+  fieldProvenance,
   releases,
   romProjectMedia,
   romProjects,
@@ -52,7 +53,7 @@ export default async function CustomRomDetailPage({
     notFound();
   }
 
-  const [media, deviceBuilds] = await Promise.all([
+  const [media, deviceBuilds, provenanceRows] = await Promise.all([
     db
       .select()
       .from(romProjectMedia)
@@ -81,7 +82,26 @@ export default async function CustomRomDetailPage({
         )
       )
       .orderBy(desc(releases.releaseDate)),
+    db
+      .select()
+      .from(fieldProvenance)
+      .where(
+        and(
+          eq(fieldProvenance.entityType, "rom_project"),
+          eq(fieldProvenance.entityId, proj.id),
+          eq(fieldProvenance.status, "active")
+        )
+      ),
   ]);
+
+  const provByField = new Map(provenanceRows.map((p) => [p.field, p]));
+  const descProv = provByField.get("description");
+  const displayDesc =
+    proj.description ||
+    (typeof descProv?.value === "string" ? descProv.value : null);
+  const descDays = descProv?.fetchedAt
+    ? Math.max(0, Math.floor((Date.now() - new Date(descProv.fetchedAt).getTime()) / 86400000))
+    : null;
 
   const initials =
     proj.name
@@ -139,9 +159,25 @@ export default async function CustomRomDetailPage({
           </div>
         </div>
 
-        {proj.description && (
-          <p className="text-sm text-[var(--text-muted)]">{proj.description}</p>
-        )}
+        <div className="pt-2 border-t border-[var(--border)] space-y-1.5 text-sm">
+          <p className="text-[var(--text-muted)]">
+            {displayDesc || "Not provided by the maintainer."}
+          </p>
+          {descProv && (
+            <p className="text-xs text-[var(--text-muted)]">
+              From {descProv.sourceType.replace("_", " ")}, checked{" "}
+              {descDays === 0 ? "today" : `${descDays} day${descDays === 1 ? "" : "s"} ago`} ·{" "}
+              <a
+                href={descProv.sourceUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-[var(--accent-text)] hover:underline"
+              >
+                View source ↗
+              </a>
+            </p>
+          )}
+        </div>
         {proj.supportedBrandsOnly && proj.supportedBrandsOnly.length > 0 && (
           <p className="text-xs text-amber-600 dark:text-amber-300">
             Hardware support: {proj.supportedBrandsOnly.join(" / ")} devices only.

@@ -23,9 +23,9 @@ DEFAULT_QUEUE_CONFIG = QueueConfig()
 
 COLLECTION_KINDS = ("ota_collect", "tg_group_collect")
 DISCOVERY_KINDS = ("tg_device_search", "tg_group_validate")
-MAINTENANCE_KINDS = ("link_check", "screenshot_resolve", "catalog_sync", "cleanup")
-TELEGRAM_KINDS = ("tg_device_search", "tg_group_validate", "tg_group_collect")
-NON_TELEGRAM_KINDS = ("ota_collect", "link_check", "screenshot_resolve", "catalog_sync", "cleanup")
+MAINTENANCE_KINDS = ("link_check", "screenshot_resolve", "catalog_sync", "cleanup", "enrich_website", "enrich_telegram")
+TELEGRAM_KINDS = ("tg_device_search", "tg_group_validate", "tg_group_collect", "enrich_telegram")
+NON_TELEGRAM_KINDS = ("ota_collect", "link_check", "screenshot_resolve", "catalog_sync", "cleanup", "enrich_website")
 
 DEFAULT_P90_SECONDS = {
     "ota_collect": 8.0,
@@ -36,4 +36,6 @@ DEFAULT_P90_SECONDS = {
     "screenshot_resolve": 8.0,
     "catalog_sync": 5.0,
     "cleanup": 5.0,
+    "enrich_website": 6.0,
+    "enrich_telegram": 6.0,
 }
