@@ -66,17 +66,20 @@ export async function requireAdmin(): Promise<{ username: string }> {
   return session;
 }
 
+function safeEqual(a: string, b: string): boolean {
+  const bufA = Buffer.from(a, "utf8");
+  const bufB = Buffer.from(b, "utf8");
+  if (bufA.length !== bufB.length) return false;
+  return crypto.timingSafeEqual(bufA, bufB);
+}
+
 export function verifyAdminCredentials(username: string, password: string): boolean {
-  const expectedUser = process.env.ADMIN_USERNAME || "admin";
-  const expectedPass = process.env.ADMIN_PASSWORD || "";
+  const expectedUser = (process.env.ADMIN_USERNAME || "admin").trim().toLowerCase();
+  const expectedPass = (process.env.ADMIN_PASSWORD || "").replace(/[\r\n]+$/, "");
   if (!expectedPass) return false;
 
-  const userOk =
-    username.length === expectedUser.length &&
-    crypto.timingSafeEqual(Buffer.from(username), Buffer.from(expectedUser));
-  const passOk =
-    password.length === expectedPass.length &&
-    crypto.timingSafeEqual(Buffer.from(password), Buffer.from(expectedPass));
+  const userOk = safeEqual(username.trim().toLowerCase(), expectedUser);
+  const passOk = safeEqual(password, expectedPass);
 
   return userOk && passOk;
 }

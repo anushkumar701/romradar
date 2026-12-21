@@ -9,20 +9,30 @@ export default function AdminLoginPage() {
   const [username, setUsername] = useState("admin");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
+  const [submitting, setSubmitting] = useState(false);
 
   const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (submitting) return;
     setError("");
-    const res = await fetch("/api/admin/login", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ username, password }),
-    });
-    if (res.ok) {
-      router.push("/admin");
-    } else {
-      const data = await res.json().catch(() => ({}));
-      setError(data.error || "Invalid admin credentials.");
+    setSubmitting(true);
+    try {
+      const res = await fetch("/api/admin/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ username: username.trim(), password }),
+      });
+      if (res.ok) {
+        router.replace("/admin");
+        router.refresh();
+      } else {
+        const data = await res.json().catch(() => ({}));
+        setError(data.error || "Invalid admin credentials.");
+      }
+    } catch {
+      setError("Network error while signing in. Please try again.");
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -56,9 +66,10 @@ export default function AdminLoginPage() {
         {error && <p className="text-xs text-rose-500">{error}</p>}
         <button
           type="submit"
-          className="w-full min-h-[44px] py-3 rounded-xl bg-[var(--accent)] hover:opacity-90 text-white font-semibold text-sm transition cursor-pointer"
+          disabled={submitting}
+          className="w-full min-h-[44px] py-3 rounded-xl bg-[var(--accent)] hover:opacity-90 disabled:opacity-60 text-white font-semibold text-sm transition cursor-pointer"
         >
-          Sign In
+          {submitting ? "Signing in..." : "Sign In"}
         </button>
       </form>
     </div>
