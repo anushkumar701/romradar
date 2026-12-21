@@ -54,7 +54,8 @@ export async function GET(req: NextRequest) {
         ilike(romProjects.name, `%${q}%`),
         ilike(devices.name, `%${q}%`),
         ilike(devices.codename, `%${q}%`),
-        sql`${devices.aliases}::text ilike ${`%${q}%`}`
+        sql`${devices.aliases}::text ilike ${`%${q}%`}`,
+        sql`${devices.marketingNames}::text ilike ${`%${q}%`}`
       )!
     );
   }

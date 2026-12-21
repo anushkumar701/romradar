@@ -60,7 +60,7 @@ export default async function HomePage() {
         brandName: brands.name,
         aliases: devices.aliases,
         marketingNames: devices.marketingNames,
-        romCount: sql<number>`count(distinct ${releases.id})::int`,
+        romCount: sql<number>`count(distinct case when ${releases.id} is not null then ${deviceRoms.romProjectId} end)::int`,
       })
       .from(devices)
       .innerJoin(brands, eq(devices.brandId, brands.id))
@@ -74,7 +74,7 @@ export default async function HomePage() {
       )
       .groupBy(devices.id, brands.id)
       .having(sql`count(distinct ${releases.id}) > 0`)
-      .orderBy(desc(sql`count(distinct ${releases.id})`))
+      .orderBy(desc(sql`count(distinct case when ${releases.id} is not null then ${deviceRoms.romProjectId} end)`))
       .limit(20),
 
     db

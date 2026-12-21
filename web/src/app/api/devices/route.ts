@@ -38,7 +38,8 @@ export async function GET(req: NextRequest) {
         ? or(
             ilike(devices.name, `%${q}%`),
             ilike(devices.codename, `%${q}%`),
-            sql`${devices.aliases}::text ilike ${`%${q}%`}`
+            sql`${devices.aliases}::text ilike ${`%${q}%`}`,
+            sql`${devices.marketingNames}::text ilike ${`%${q}%`}`
           )
         : brandSlug
         ? eq(brands.slug, brandSlug)
