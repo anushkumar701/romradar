@@ -21,7 +21,8 @@ export default function AdminLoginPage() {
     if (res.ok) {
       router.push("/admin");
     } else {
-      setError("Invalid admin credentials.");
+      const data = await res.json().catch(() => ({}));
+      setError(data.error || "Invalid admin credentials.");
     }
   };
 
