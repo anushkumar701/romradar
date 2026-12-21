@@ -53,27 +53,28 @@ function RomsExplorerInner() {
   return (
     <div className="space-y-8">
       <div>
-        <h1 className="text-3xl font-bold text-white">Explore Custom ROMs</h1>
-        <p className="text-slate-400 mt-1">
+        <h1 className="text-3xl font-bold text-[var(--text)]">Explore Custom ROMs</h1>
+        <p className="text-[var(--text-muted)] mt-1">
           Filter by device, codename, Android version, variant, or category.
         </p>
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3">
         <div className="relative lg:col-span-2">
-          <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+          <Search className="w-4 h-4 text-[var(--text-muted)] absolute left-3.5 top-1/2 -translate-y-1/2" />
           <input
             type="text"
             value={q}
             onChange={(e) => setQ(e.target.value)}
             placeholder="ROM, device, or codename..."
-            className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-[#121821] border border-slate-800 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500"
+            className="w-full min-h-[44px] pl-10 pr-4 py-2.5 rounded-xl bg-[var(--surface)] border border-[var(--border)] text-sm text-[var(--text)] placeholder-[var(--text-muted)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
           />
         </div>
         <select
           value={android}
           onChange={(e) => setAndroid(e.target.value)}
-          className="px-3 py-2.5 rounded-xl bg-[#121821] border border-slate-800 text-sm text-slate-200"
+          aria-label="Filter by Android version"
+          className="min-h-[44px] px-3 py-2.5 rounded-xl bg-[var(--surface)] border border-[var(--border)] text-sm text-[var(--text)]"
         >
           <option value="">All Android</option>
           <option value="17">Android 17</option>
@@ -85,7 +86,8 @@ function RomsExplorerInner() {
         <select
           value={official}
           onChange={(e) => setOfficial(e.target.value)}
-          className="px-3 py-2.5 rounded-xl bg-[#121821] border border-slate-800 text-sm text-slate-200"
+          aria-label="Filter by official status"
+          className="min-h-[44px] px-3 py-2.5 rounded-xl bg-[var(--surface)] border border-[var(--border)] text-sm text-[var(--text)]"
         >
           <option value="">Official &amp; Unofficial</option>
           <option value="official">Official Only</option>
@@ -94,7 +96,8 @@ function RomsExplorerInner() {
         <select
           value={variantFilter}
           onChange={(e) => setVariantFilter(e.target.value)}
-          className="px-3 py-2.5 rounded-xl bg-[#121821] border border-slate-800 text-sm text-slate-200"
+          aria-label="Filter by variant"
+          className="min-h-[44px] px-3 py-2.5 rounded-xl bg-[var(--surface)] border border-[var(--border)] text-sm text-[var(--text)]"
         >
           <option value="">All Variants</option>
           <option value="gapps">GApps</option>
@@ -103,7 +106,8 @@ function RomsExplorerInner() {
         <select
           value={sortBy}
           onChange={(e) => setSortBy(e.target.value as "latest" | "name")}
-          className="px-3 py-2.5 rounded-xl bg-[#121821] border border-slate-800 text-sm text-slate-200"
+          aria-label="Sort builds"
+          className="min-h-[44px] px-3 py-2.5 rounded-xl bg-[var(--surface)] border border-[var(--border)] text-sm text-[var(--text)]"
         >
           <option value="latest">Sort: Latest Build</option>
           <option value="name">Sort: ROM Name</option>
@@ -116,10 +120,10 @@ function RomsExplorerInner() {
             <button
               key={c.slug}
               onClick={() => setCategory(c.slug)}
-              className={`px-3 py-1.5 rounded-lg text-xs font-medium border transition cursor-pointer ${
+              className={`min-h-[36px] px-3 py-1.5 rounded-full text-xs font-medium border transition cursor-pointer ${
                 category === c.slug
-                  ? "bg-emerald-500/20 border-emerald-500/40 text-emerald-300"
-                  : "bg-[#121821] border-slate-800 text-slate-400 hover:text-white"
+                  ? "bg-[var(--accent)]/15 border-[var(--accent)]/40 text-[var(--accent-text)] font-semibold"
+                  : "bg-[var(--surface)] border-[var(--border)] text-[var(--text-muted)] hover:text-[var(--text)] hover:border-[var(--accent)]"
               }`}
             >
               {c.label}
@@ -127,17 +131,24 @@ function RomsExplorerInner() {
           ))}
         </div>
         {!loading && (
-          <span className="text-xs text-slate-400">
-            Showing <strong className="text-white">{displayed.length}</strong>{" "}
+          <span className="text-xs text-[var(--text-muted)]">
+            Showing <strong className="text-[var(--text)]">{displayed.length}</strong>{" "}
             {displayed.length === 1 ? "ROM" : "ROMs"}
           </span>
         )}
       </div>
 
       {loading ? (
-        <div className="text-slate-400 text-sm">Loading releases...</div>
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+          {[1, 2, 3, 4, 5, 6].map((i) => (
+            <div
+              key={i}
+              className="h-44 rounded-xl border border-[var(--border)] bg-[var(--surface)] animate-pulse"
+            />
+          ))}
+        </div>
       ) : displayed.length === 0 ? (
-        <div className="rounded-2xl border border-slate-800 bg-[#121821] p-10 text-center text-slate-400">
+        <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-10 text-center text-[var(--text-muted)]">
           No matching ROM releases found.
         </div>
       ) : (
@@ -153,7 +164,7 @@ function RomsExplorerInner() {
 
 export default function RomsPage() {
   return (
-    <Suspense fallback={<div className="text-slate-400 text-sm">Loading...</div>}>
+    <Suspense fallback={<div className="text-[var(--text-muted)] text-sm">Loading...</div>}>
       <RomsExplorerInner />
     </Suspense>
   );
