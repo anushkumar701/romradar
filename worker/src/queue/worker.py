@@ -278,6 +278,10 @@ async def execute_task(conn, task: dict, devices: list[dict], rom_catalog: list[
                 )
         return {"resolved": len(imgs)}
 
+    if kind == "catalog_sync":
+        from src.queue.catalog_sync import sync_official_catalog
+        return await sync_official_catalog(conn)
+
     if kind == "cleanup":
         stats = run_cleanup_job(conn)
         stats["work_items_done"] = cleanup_done_work_items(conn)

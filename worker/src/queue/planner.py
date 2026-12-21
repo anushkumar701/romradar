@@ -138,7 +138,19 @@ def plan_work_items(conn, config: QueueConfig = DEFAULT_QUEUE_CONFIG) -> dict:
             if _enqueue(conn, "screenshot_resolve", "release", row["id"], prio):
                 enqueued["screenshot_resolve"] = enqueued.get("screenshot_resolve", 0) + 1
 
-        # 5. Nightly cleanup task (idempotent 1/day)
+        # 5. Weekly catalog sync task
+        cur.execute(
+            """
+            SELECT 1 FROM work_items
+            WHERE kind = 'catalog_sync' AND state = 'done' AND updated_at > NOW() - INTERVAL '7 days'
+            LIMIT 1
+            """
+        )
+        if not cur.fetchone():
+            if _enqueue(conn, "catalog_sync", "system", 1, 30):
+                enqueued["catalog_sync"] = 1
+
+        # 6. Nightly cleanup task (idempotent 1/day)
         cur.execute(
             """
             SELECT 1 FROM work_items

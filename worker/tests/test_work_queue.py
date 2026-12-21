@@ -95,3 +95,16 @@ def test_floodwait_backoff_deadletter_and_cleanup():
     deleted = cleanup_done_work_items(c_clean)
     assert deleted == 3
     assert any("DELETE FROM work_items" in s for s in c_clean.c.sqls)
+
+
+def test_parse_lineageos_oems():
+    from src.queue.catalog_sync import parse_lineageos_oems
+
+    sample = [
+        {"name": "Google", "devices": [{"model": "shiba", "name": "Pixel 8"}, {"model": "husky", "name": "Pixel 8 Pro"}]},
+        {"name": "Xiaomi", "devices": [{"model": "marble", "name": "POCO F5"}]},
+    ]
+    parsed = parse_lineageos_oems(sample)
+    assert ("Google", "shiba", "Pixel 8") in parsed
+    assert ("Google", "husky", "Pixel 8 Pro") in parsed
+    assert ("Xiaomi", "marble", "POCO F5") in parsed
