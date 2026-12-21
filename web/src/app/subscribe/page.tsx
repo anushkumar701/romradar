@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { Bell, Mail, CheckCircle2, AlertCircle } from "lucide-react";
+import { TurnstileWidget } from "@/components/TurnstileWidget";
 
 function urlBase64ToUint8Array(base64String: string): Uint8Array<ArrayBuffer> {
   const padding = "=".repeat((4 - (base64String.length % 4)) % 4);
@@ -19,6 +20,7 @@ export default function SubscribePage() {
   const [email, setEmail] = useState("");
   const [notifyNew, setNotifyNew] = useState(true);
   const [notifyUpdates, setNotifyUpdates] = useState(true);
+  const [turnstileToken, setTurnstileToken] = useState("");
   const [emailFeedback, setEmailFeedback] = useState<{ ok: boolean; msg: string } | null>(null);
   const [pushFeedback, setPushFeedback] = useState<{ ok: boolean; msg: string } | null>(null);
 
@@ -34,16 +36,23 @@ export default function SubscribePage() {
           email,
           notifyNewRelease: notifyNew,
           notifyUpdates,
+          turnstileToken: turnstileToken || undefined,
         }),
       });
+      const d = await res.json().catch(() => ({}));
       if (res.ok) {
         setEmailFeedback({
           ok: true,
-          msg: "Subscribed! You will receive email alerts with a 1-click unsubscribe link.",
+          msg: d.confirmRequired
+            ? "Saved as pending. Note: live email alerts are currently disabled until a custom sending domain is verified. Use Browser Push below for instant alerts."
+            : "Subscribed! You will receive alerts when new builds are published.",
         });
         setEmail("");
       } else {
-        setEmailFeedback({ ok: false, msg: "Failed to subscribe. Please check your email." });
+        setEmailFeedback({
+          ok: false,
+          msg: d.error || "Failed to subscribe. Please check your email.",
+        });
       }
     } catch {
       setEmailFeedback({ ok: false, msg: "Network error while subscribing." });
@@ -93,6 +102,7 @@ export default function SubscribePage() {
           pushSubscription: sub.toJSON(),
           notifyNewRelease: notifyNew,
           notifyUpdates,
+          turnstileToken: turnstileToken || undefined,
         }),
       });
 
@@ -109,20 +119,54 @@ export default function SubscribePage() {
   return (
     <div className="max-w-2xl mx-auto space-y-8">
       <div>
-        <h1 className="text-3xl font-bold text-white flex items-center gap-2.5">
-          <Bell className="w-7 h-7 text-emerald-400" />
+        <h1 className="text-3xl font-bold text-[var(--text)] flex items-center gap-2.5">
+          <Bell className="w-7 h-7 text-[var(--accent)]" />
           ROM Release Alerts
         </h1>
-        <p className="text-slate-400 text-sm mt-1">
+        <p className="text-[var(--text-muted)] text-sm mt-1">
           Get notified when new ROMs or updates are verified—no account required.
         </p>
       </div>
 
-      <div className="rounded-2xl border border-slate-800 bg-[#121821] p-6 space-y-4">
-        <h2 className="font-bold text-white flex items-center gap-2">
-          <Mail className="w-4 h-4 text-emerald-400" />
+      <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-6 space-y-4">
+        <h2 className="font-bold text-[var(--text)] flex items-center gap-2">
+          <Bell className="w-4 h-4 text-[var(--accent)]" />
+          Browser Push Notifications (Instant)
+        </h2>
+        <p className="text-xs text-[var(--text-muted)]">
+          Receive instant browser notifications when new verified ROMs are published.
+        </p>
+        <TurnstileWidget onToken={setTurnstileToken} />
+        <button
+          onClick={subscribePush}
+          className="min-h-[44px] px-5 py-2.5 rounded-xl bg-[var(--accent)] hover:opacity-90 text-white font-semibold text-sm transition cursor-pointer"
+        >
+          Enable Browser Push
+        </button>
+        {pushFeedback && (
+          <p
+            className={`text-xs flex items-center gap-1.5 ${
+              pushFeedback.ok ? "text-emerald-500" : "text-rose-500"
+            }`}
+          >
+            {pushFeedback.ok ? (
+              <CheckCircle2 className="w-4 h-4 shrink-0" />
+            ) : (
+              <AlertCircle className="w-4 h-4 shrink-0" />
+            )}
+            {pushFeedback.msg}
+          </p>
+        )}
+      </div>
+
+      <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-6 space-y-4">
+        <h2 className="font-bold text-[var(--text)] flex items-center gap-2">
+          <Mail className="w-4 h-4 text-[var(--accent)]" />
           Email Notifications
         </h2>
+        <p className="text-xs text-[var(--text-muted)]">
+          Note: email delivery is currently paused until a custom sending domain is verified in Resend. You can still save your address or use Browser Push above.
+        </p>
         <form onSubmit={subscribeEmail} className="space-y-4">
           <input
             type="email"
@@ -130,9 +174,9 @@ export default function SubscribePage() {
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             placeholder="you@example.com"
-            className="w-full px-4 py-2.5 rounded-xl bg-[#0b0f14] border border-slate-800 text-sm text-white"
+            className="w-full min-h-[44px] px-4 py-2.5 rounded-xl bg-[var(--surface-muted)] border border-[var(--border)] text-sm text-[var(--text)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
           />
-          <div className="flex items-center gap-6 text-xs text-slate-300">
+          <div className="flex flex-wrap items-center gap-6 text-xs text-[var(--text-muted)]">
             <label className="flex items-center gap-2">
               <input
                 type="checkbox"
@@ -152,14 +196,14 @@ export default function SubscribePage() {
           </div>
           <button
             type="submit"
-            className="px-5 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold text-sm transition cursor-pointer"
+            className="min-h-[44px] px-5 py-2.5 rounded-xl border border-[var(--border)] bg-[var(--surface-muted)] hover:border-[var(--accent)] text-[var(--text)] font-semibold text-sm transition cursor-pointer"
           >
-            Subscribe via Email
+            Save Email Preference
           </button>
           {emailFeedback && (
             <p
               className={`text-xs flex items-center gap-1.5 ${
-                emailFeedback.ok ? "text-emerald-400" : "text-rose-400"
+                emailFeedback.ok ? "text-emerald-500" : "text-rose-500"
               }`}
             >
               {emailFeedback.ok ? (
@@ -171,36 +215,6 @@ export default function SubscribePage() {
             </p>
           )}
         </form>
-      </div>
-
-      <div className="rounded-2xl border border-slate-800 bg-[#121821] p-6 space-y-4">
-        <h2 className="font-bold text-white flex items-center gap-2">
-          <Bell className="w-4 h-4 text-emerald-400" />
-          Browser Push Notifications
-        </h2>
-        <p className="text-xs text-slate-400">
-          Receive instant browser notifications when new verified ROMs are published.
-        </p>
-        <button
-          onClick={subscribePush}
-          className="px-5 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-medium text-sm transition cursor-pointer"
-        >
-          Enable Browser Push
-        </button>
-        {pushFeedback && (
-          <p
-            className={`text-xs flex items-center gap-1.5 ${
-              pushFeedback.ok ? "text-emerald-300" : "text-rose-400"
-            }`}
-          >
-            {pushFeedback.ok ? (
-              <CheckCircle2 className="w-4 h-4 shrink-0" />
-            ) : (
-              <AlertCircle className="w-4 h-4 shrink-0" />
-            )}
-            {pushFeedback.msg}
-          </p>
-        )}
       </div>
     </div>
   );

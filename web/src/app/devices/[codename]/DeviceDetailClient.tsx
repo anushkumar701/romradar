@@ -14,8 +14,13 @@ import {
   ShieldCheck,
 } from "lucide-react";
 import { isBookmarked, toggleBookmark } from "@/lib/bookmarks";
-import { MarkdownChangelog } from "@/components/MarkdownChangelog";
+import dynamic from "next/dynamic";
 import { ScreenshotGallery } from "@/components/ScreenshotGallery";
+
+const MarkdownChangelog = dynamic(
+  () => import("@/components/MarkdownChangelog").then((m) => m.MarkdownChangelog),
+  { ssr: false }
+);
 
 interface DeviceMeta {
   name: string;

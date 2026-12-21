@@ -16,8 +16,14 @@ import {
   Send,
   HardDrive,
 } from "lucide-react";
-import { MarkdownChangelog } from "@/components/MarkdownChangelog";
+import dynamic from "next/dynamic";
 import { ScreenshotGallery } from "@/components/ScreenshotGallery";
+import { TurnstileWidget } from "@/components/TurnstileWidget";
+
+const MarkdownChangelog = dynamic(
+  () => import("@/components/MarkdownChangelog").then((m) => m.MarkdownChangelog),
+  { ssr: false }
+);
 
 interface ReleaseDetailData {
   release: {
@@ -28,7 +34,7 @@ interface ReleaseDetailData {
     variant: string;
     downloadUrl: string | null;
     sha256: string | null;
-    fileSize?: number | null;
+    fileSize?: number | string | null;
     recoveryUrl: string | null;
     changelogUrl: string | null;
     firmwareReq: string | null;
@@ -140,11 +146,17 @@ function hostLabel(url: string | null | undefined): string {
   }
 }
 
-function formatFileSize(bytes: number | null | undefined): string {
-  if (!bytes || bytes <= 0) return "Not provided by the maintainer";
-  const gb = bytes / (1024 * 1024 * 1024);
+function formatFileSize(bytes: number | string | null | undefined): string {
+  if (bytes === null || bytes === undefined || bytes === "") {
+    return "Not provided by the maintainer";
+  }
+  const num = typeof bytes === "string" ? Number(bytes) : bytes;
+  if (!Number.isFinite(num) || num <= 0) {
+    return typeof bytes === "string" ? bytes : "Not provided by the maintainer";
+  }
+  const gb = num / (1024 * 1024 * 1024);
   if (gb >= 1) return `${gb.toFixed(2)} GB`;
-  const mb = bytes / (1024 * 1024);
+  const mb = num / (1024 * 1024);
   return `${mb.toFixed(0)} MB`;
 }
 
@@ -179,10 +191,12 @@ export default function RomDetailClient({
   const [reportReason, setReportReason] = useState("broken_download_link");
   const [reportNote, setReportNote] = useState("");
   const [reportMsg, setReportMsg] = useState("");
+  const [reportToken, setReportToken] = useState("");
 
   const [ssOpen, setSsOpen] = useState(false);
   const [ssUrl, setSsUrl] = useState("");
   const [ssMsg, setSsMsg] = useState("");
+  const [ssToken, setSsToken] = useState("");
 
   useEffect(() => {
     fetch(`/api/roms/${id}`)
@@ -206,6 +220,7 @@ export default function RomDetailClient({
         releaseId: data.release.id,
         reason: reportReason,
         reporterNote: reportNote,
+        turnstileToken: reportToken || undefined,
       }),
     });
     const d = await res.json().catch(() => ({}));
@@ -234,6 +249,7 @@ export default function RomDetailClient({
         romName: data.romProject.name,
         url: ssUrl,
         notes: `Suggested for release #${data.release.id}`,
+        turnstileToken: ssToken || undefined,
       }),
     });
     const d = await res.json().catch(() => ({}));
@@ -425,6 +441,7 @@ export default function RomDetailClient({
                 className="min-h-[44px] rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 text-sm text-[var(--text)]"
               />
             </div>
+            <TurnstileWidget onToken={setReportToken} />
             <div className="flex flex-wrap items-center gap-3">
               <button
                 type="submit"
@@ -640,6 +657,7 @@ export default function RomDetailClient({
             <p className="text-xs text-[var(--text-muted)]">
               Paste an HTTPS link to screenshots (telegra.ph, t.me, GitHub, Postimages, imgbb, or Google Drive). No file uploads.
             </p>
+            <TurnstileWidget onToken={setSsToken} />
             <div className="flex flex-wrap gap-2">
               <input
                 type="url"

@@ -75,8 +75,8 @@ export default async function RootLayout({
               <a href="/guides/flash-a-rom" className="min-h-[44px] inline-flex items-center hover:text-[var(--accent-text)] transition-colors">
                 Guides
               </a>
-              <a href="/devices/veux/feed.xml" className="min-h-[44px] inline-flex items-center hover:text-[var(--accent-text)] transition-colors">
-                RSS
+              <a href="/devices" className="min-h-[44px] inline-flex items-center hover:text-[var(--accent-text)] transition-colors">
+                Devices &amp; RSS
               </a>
               <a
                 href="https://github.com/anushkumar701/romradar"

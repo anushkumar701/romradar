@@ -26,7 +26,7 @@ export function TurnstileWidget({ onToken }: { onToken: (token: string) => void 
       if (window.turnstile && containerRef.current) {
         widgetId = window.turnstile.render(containerRef.current, {
           sitekey: siteKey,
-          theme: "dark",
+          theme: "auto",
           callback: onToken,
         });
       }

@@ -22,7 +22,13 @@ export async function GET(req: NextRequest) {
       brandId: brands.id,
       brandName: brands.name,
       brandSlug: brands.slug,
-      romCount: sql<number>`count(distinct ${deviceRoms.id})::int`,
+      romCount: sql<number>`(
+        SELECT COUNT(DISTINCT dr2.rom_project_id)::int
+        FROM device_roms dr2
+        JOIN releases r2 ON r2.device_rom_id = dr2.id
+        WHERE dr2.device_id = ${devices.id}
+          AND r2.verification_status IN ('auto_published', 'verified')
+      )`,
     })
     .from(devices)
     .innerJoin(brands, eq(devices.brandId, brands.id))

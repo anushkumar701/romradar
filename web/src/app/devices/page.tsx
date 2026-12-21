@@ -51,27 +51,27 @@ export default function DevicesPage() {
   return (
     <div className="space-y-8">
       <div>
-        <h1 className="text-3xl font-bold text-white">Supported Devices</h1>
-        <p className="text-slate-400 mt-1">
+        <h1 className="text-3xl font-bold text-[var(--text)]">Supported Devices</h1>
+        <p className="text-[var(--text-muted)] mt-1">
           Browse by brand or search by device name and codename.
         </p>
       </div>
 
       <div className="flex flex-col sm:flex-row gap-3">
         <div className="relative flex-1">
-          <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+          <Search className="w-4 h-4 text-[var(--text-muted)] absolute left-3.5 top-1/2 -translate-y-1/2" />
           <input
             type="text"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Search device name or codename (e.g. veux, peux)..."
-            className="w-full pl-10 pr-4 py-2.5 rounded-xl bg-[#121821] border border-slate-800 text-white placeholder-slate-500 focus:outline-none focus:border-emerald-500"
+            className="w-full min-h-[44px] pl-10 pr-4 py-2.5 rounded-xl bg-[var(--surface)] border border-[var(--border)] text-[var(--text)] placeholder-[var(--text-muted)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
           />
         </div>
         <select
           value={selectedBrand}
           onChange={(e) => setSelectedBrand(e.target.value)}
-          className="px-4 py-2.5 rounded-xl bg-[#121821] border border-slate-800 text-slate-200 focus:outline-none focus:border-emerald-500"
+          className="min-h-[44px] px-4 py-2.5 rounded-xl bg-[var(--surface)] border border-[var(--border)] text-[var(--text)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
         >
           <option value="">All Brands</option>
           {brands.map((b) => (
@@ -83,9 +83,9 @@ export default function DevicesPage() {
       </div>
 
       {loading ? (
-        <div className="text-slate-400 text-sm">Loading devices...</div>
+        <div className="text-[var(--text-muted)] text-sm">Loading devices...</div>
       ) : devices.length === 0 ? (
-        <div className="rounded-2xl border border-slate-800 bg-[#121821] p-8 text-center text-slate-400">
+        <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-8 text-center text-[var(--text-muted)]">
           No devices found matching your search.
         </div>
       ) : (
@@ -94,32 +94,32 @@ export default function DevicesPage() {
             <Link
               key={d.id}
               href={`/devices/${d.codename}`}
-              className="rounded-2xl border border-slate-800 bg-[#121821] hover:border-emerald-500/40 p-5 transition flex flex-col justify-between gap-4"
+              className="rounded-xl border border-[var(--border)] bg-[var(--surface)] hover:border-[var(--accent)] p-5 transition flex flex-col justify-between gap-4"
             >
               <div className="space-y-2">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-semibold uppercase text-emerald-400">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-semibold uppercase text-[var(--accent-text)]">
                     {d.brandName}
                   </span>
-                  <span className="text-xs px-2 py-0.5 rounded-md bg-slate-800 text-slate-300 font-mono">
+                  <span className="text-xs px-2 py-0.5 rounded-md bg-[var(--surface-muted)] border border-[var(--border)] text-[var(--text-muted)] font-mono">
                     {d.codename}
                     {d.aliases?.length ? ` / ${d.aliases.join(", ")}` : ""}
                   </span>
                 </div>
-                <h2 className="text-lg font-bold text-white flex items-center gap-2">
-                  <Smartphone className="w-4 h-4 text-slate-400" />
+                <h2 className="text-lg font-bold text-[var(--text)] flex items-center gap-2">
+                  <Smartphone className="w-4 h-4 text-[var(--text-muted)] shrink-0" />
                   {d.name}
                 </h2>
                 {d.soc && (
-                  <p className="text-xs text-slate-400 flex items-center gap-1.5">
-                    <Cpu className="w-3.5 h-3.5 text-slate-500" />
+                  <p className="text-xs text-[var(--text-muted)] flex items-center gap-1.5">
+                    <Cpu className="w-3.5 h-3.5 text-[var(--text-muted)]" />
                     {d.soc}
                   </p>
                 )}
               </div>
-              <div className="pt-3 border-t border-slate-800/80 flex items-center justify-between text-xs text-slate-400">
-                <span>{d.romCount} tracked ROMs</span>
-                <span className="text-emerald-400 font-medium">View ROMs →</span>
+              <div className="pt-3 border-t border-[var(--border)] flex items-center justify-between text-xs text-[var(--text-muted)]">
+                <span>{d.romCount} published ROMs</span>
+                <span className="text-[var(--accent-text)] font-medium">View ROMs →</span>
               </div>
             </Link>
           ))}

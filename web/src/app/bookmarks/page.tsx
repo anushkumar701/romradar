@@ -20,19 +20,19 @@ export default function BookmarksPage() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-3xl font-bold text-white flex items-center gap-2.5">
-          <Bookmark className="w-7 h-7 text-emerald-400" />
+        <h1 className="text-3xl font-bold text-[var(--text)] flex items-center gap-2.5">
+          <Bookmark className="w-7 h-7 text-[var(--accent)]" />
           Your Bookmarks
         </h1>
-        <p className="text-slate-400 text-sm mt-1">
+        <p className="text-[var(--text-muted)] text-sm mt-1">
           Saved locally in your browser—no account required.
         </p>
       </div>
 
       {items.length === 0 ? (
-        <div className="rounded-2xl border border-slate-800 bg-[#121821] p-10 text-center text-slate-400 text-sm">
+        <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-10 text-center text-[var(--text-muted)] text-sm">
           You haven&apos;t bookmarked any ROMs yet.{" "}
-          <Link href="/roms" className="text-emerald-400 underline">
+          <Link href="/roms" className="text-[var(--accent-text)] underline">
             Explore ROMs
           </Link>
           .
@@ -42,30 +42,30 @@ export default function BookmarksPage() {
           {items.map((item) => (
             <div
               key={item.releaseId}
-              className="rounded-2xl border border-slate-800 bg-[#121821] p-5 flex flex-col justify-between gap-4"
+              className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-5 flex flex-col justify-between gap-4"
             >
               <div>
-                <span className="text-xs uppercase font-semibold text-emerald-400">
+                <span className="text-xs uppercase font-semibold text-[var(--accent-text)]">
                   {item.officialStatus}
                 </span>
-                <h2 className="text-lg font-bold text-white mt-1">
+                <h2 className="text-lg font-bold text-[var(--text)] mt-1">
                   {item.romName} {item.romVersion ?? ""}
                 </h2>
-                <p className="text-xs text-slate-400 mt-1">
+                <p className="text-xs text-[var(--text-muted)] mt-1">
                   {item.deviceName} ({item.deviceCodename}) • Android{" "}
                   {item.androidVersion ?? "?"}
                 </p>
               </div>
-              <div className="flex items-center justify-between pt-3 border-t border-slate-800 text-xs">
+              <div className="flex items-center justify-between pt-3 border-t border-[var(--border)] text-xs">
                 <button
                   onClick={() => remove(item)}
-                  className="text-rose-400 hover:text-rose-300 flex items-center gap-1 cursor-pointer"
+                  className="text-rose-500 hover:text-rose-400 flex items-center gap-1 cursor-pointer min-h-[36px]"
                 >
                   <Trash2 className="w-3.5 h-3.5" /> Remove
                 </button>
                 <Link
                   href={`/roms/${item.releaseId}`}
-                  className="text-emerald-400 font-medium flex items-center gap-1"
+                  className="text-[var(--accent-text)] font-medium flex items-center gap-1 min-h-[36px]"
                 >
                   View Details <ExternalLink className="w-3.5 h-3.5" />
                 </Link>

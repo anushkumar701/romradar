@@ -18,7 +18,7 @@ export const buildVoteSchema = z.object({
 });
 
 export const userSubmissionSchema = z.object({
-  submissionType: z.enum(["rom", "source"]),
+  submissionType: z.enum(["rom", "source", "screenshots"]),
   deviceCodename: z.string().min(2).max(64).trim(),
   romName: z.string().max(120).trim().optional(),
   url: z.string().url().max(500),
