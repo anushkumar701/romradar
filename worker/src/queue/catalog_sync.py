@@ -98,6 +98,18 @@ async def sync_official_catalog(conn) -> dict[str, int]:
                 "https://raw.githubusercontent.com/ProjectInfinity-X/official_devices/17/gapps/",
                 97,
             ),
+            (
+                "VoltageOS Official OTA",
+                "https://api.github.com/repos/VoltageOS/android_vendor_voltageota/contents?ref=17",
+                "https://raw.githubusercontent.com/VoltageOS/android_vendor_voltageota/17/",
+                97,
+            ),
+            (
+                "Lunaris-AOSP Official OTA",
+                "https://api.github.com/repos/Lunaris-AOSP/OTA/contents/builds?ref=16.2",
+                "https://raw.githubusercontent.com/Lunaris-AOSP/OTA/16.2/builds/",
+                96,
+            ),
         ):
             try:
                 resp = await client.get(api_url, headers=gh_headers)

@@ -72,8 +72,23 @@ async def collect_ota_json(source: dict) -> list[CollectedPost]:
             # Infer ROM name from source name or filename
             src_name = source.get("name", "")
             rom_name = "Unknown ROM"
-            for candidate in ("LineageOS", "crDroid", "Evolution X", "PixelOS", "Project Elixir", "Matrixx"):
-                if candidate.lower().replace(" ", "") in (src_name + filename).lower().replace(" ", "").replace("-", ""):
+            for candidate in (
+                "LineageOS",
+                "crDroid",
+                "Evolution X",
+                "PixelOS",
+                "Project Elixir",
+                "Project Infinity-X",
+                "VoltageOS",
+                "Lunaris-AOSP",
+                "SuperiorOS",
+                "AlphaDroid",
+                "DerpFest",
+                "RisingOS",
+                "AxionOS",
+                "Matrixx",
+            ):
+                if candidate.lower().replace(" ", "").replace("-", "") in (src_name + filename).lower().replace(" ", "").replace("-", ""):
                     rom_name = candidate
                     break
 

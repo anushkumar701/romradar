@@ -109,11 +109,19 @@ export async function GET(req: NextRequest) {
   }
 
   const includeEmpty = searchParams.get("includeEmpty") === "true";
-  const visibleDevices = includeEmpty ? rows : rows.filter((r) => r.romCount > 0);
+  const visibleDevices = (includeEmpty ? rows : rows.filter((r) => r.romCount > 0)).sort(
+    (a, b) => b.romCount - a.romCount || a.name.localeCompare(b.name)
+  );
+
+  const activeBrandIds = new Set(visibleDevices.map((d) => d.brandId));
+  const visibleBrands = includeEmpty
+    ? allBrands
+    : allBrands.filter((b) => activeBrandIds.has(b.id)).sort((a, b) => a.name.localeCompare(b.name));
 
   return NextResponse.json({
     devices: visibleDevices,
-    brands: allBrands,
+    totalCount: visibleDevices.length,
+    brands: visibleBrands,
     unavailableRoms,
     notFoundRoms,
   });

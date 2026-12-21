@@ -27,6 +27,7 @@ export default function DevicesPage() {
   const [brands, setBrands] = useState<BrandItem[]>([]);
   const [query, setQuery] = useState("");
   const [selectedBrand, setSelectedBrand] = useState("");
+  const [sortBy, setSortBy] = useState<"most_roms" | "name">("most_roms");
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -48,13 +49,28 @@ export default function DevicesPage() {
     return () => controller.abort();
   }, [query, selectedBrand]);
 
+  const sortedDevices = [...devices].sort((a, b) =>
+    sortBy === "name"
+      ? a.name.localeCompare(b.name)
+      : b.romCount - a.romCount || a.name.localeCompare(b.name)
+  );
+
   return (
     <div className="space-y-8">
-      <div>
-        <h1 className="text-3xl font-bold text-[var(--text)]">Supported Devices</h1>
-        <p className="text-[var(--text-muted)] mt-1">
-          Browse by brand or search by device name and codename.
-        </p>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <div className="flex flex-wrap items-center gap-3">
+            <h1 className="text-3xl font-bold text-[var(--text)]">Supported Devices</h1>
+            {!loading && (
+              <span className="px-3 py-1 rounded-full text-xs font-semibold bg-[var(--surface-muted)] border border-[var(--border)] text-[var(--accent-text)]">
+                {devices.length} {devices.length === 1 ? "device" : "devices"}
+              </span>
+            )}
+          </div>
+          <p className="text-[var(--text-muted)] mt-1">
+            Browse by brand, sorted by most available custom ROMs.
+          </p>
+        </div>
       </div>
 
       <div className="flex flex-col sm:flex-row gap-3">
@@ -71,26 +87,36 @@ export default function DevicesPage() {
         <select
           value={selectedBrand}
           onChange={(e) => setSelectedBrand(e.target.value)}
+          aria-label="Filter by brand"
           className="min-h-[44px] px-4 py-2.5 rounded-xl bg-[var(--surface)] border border-[var(--border)] text-[var(--text)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
         >
-          <option value="">All Brands</option>
+          <option value="">All Brands ({brands.length})</option>
           {brands.map((b) => (
             <option key={b.id} value={b.slug}>
               {b.name}
             </option>
           ))}
         </select>
+        <select
+          value={sortBy}
+          onChange={(e) => setSortBy(e.target.value as "most_roms" | "name")}
+          aria-label="Sort devices"
+          className="min-h-[44px] px-4 py-2.5 rounded-xl bg-[var(--surface)] border border-[var(--border)] text-[var(--text)] focus:outline-none focus:ring-2 focus:ring-[var(--accent)]"
+        >
+          <option value="most_roms">Sort: Most ROMs</option>
+          <option value="name">Sort: Name (A–Z)</option>
+        </select>
       </div>
 
       {loading ? (
         <div className="text-[var(--text-muted)] text-sm">Loading devices...</div>
-      ) : devices.length === 0 ? (
+      ) : sortedDevices.length === 0 ? (
         <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-8 text-center text-[var(--text-muted)]">
           No devices found matching your search.
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-          {devices.map((d) => (
+          {sortedDevices.map((d) => (
             <Link
               key={d.id}
               href={`/devices/${d.codename}`}
@@ -118,7 +144,9 @@ export default function DevicesPage() {
                 )}
               </div>
               <div className="pt-3 border-t border-[var(--border)] flex items-center justify-between text-xs text-[var(--text-muted)]">
-                <span>{d.romCount} published ROMs</span>
+                <span className="font-semibold text-[var(--text)]">
+                  {d.romCount} published {d.romCount === 1 ? "ROM" : "ROMs"}
+                </span>
                 <span className="text-[var(--accent-text)] font-medium">View ROMs →</span>
               </div>
             </Link>
