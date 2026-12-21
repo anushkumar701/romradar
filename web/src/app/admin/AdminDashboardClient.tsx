@@ -15,6 +15,21 @@ interface OverviewData {
   estimatedNights?: number;
   queueNoTask24h?: boolean;
   queueByKindState?: { kind: string; state: string; count: number }[];
+  today?: {
+    devicesCount: number;
+    devices: { id: number; name: string; codename: string }[];
+    releasesCount: number;
+    releases: {
+      id: number;
+      romName: string;
+      romVersion: string | null;
+      androidVersion: string | null;
+      deviceName: string;
+      codename: string;
+    }[];
+    sourcesCount: number;
+    sources: { id: number; name: string; type: string }[];
+  };
 }
 
 interface OpenReport {
@@ -210,6 +225,105 @@ export default function AdminDashboardClient() {
           </div>
         )}
       </div>
+
+      {/* Added Today (last 24h) */}
+      {overview?.today && (
+        <section className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4 space-y-2">
+            <div className="flex items-center justify-between">
+              <h2 className="text-sm font-bold text-[var(--text)]">
+                New Builds Today
+              </h2>
+              <span className="rounded-full bg-[var(--surface-muted)] border border-[var(--border)] px-2 py-0.5 text-xs font-semibold text-[var(--text)]">
+                {overview.today.releasesCount}
+              </span>
+            </div>
+            {overview.today.releases.length === 0 ? (
+              <p className="text-xs text-[var(--text-muted)]">
+                No new builds added in the last 24h.
+              </p>
+            ) : (
+              <ul className="space-y-1.5 text-xs max-h-48 overflow-y-auto">
+                {overview.today.releases.map((r) => (
+                  <li key={r.id}>
+                    <Link
+                      href={`/roms/${r.id}`}
+                      className="text-[var(--accent-text)] hover:underline font-medium"
+                    >
+                      {r.romName} {r.romVersion || ""}
+                    </Link>{" "}
+                    <span className="text-[var(--text-muted)]">
+                      · {r.codename}
+                      {r.androidVersion ? ` (A${r.androidVersion})` : ""}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+
+          <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4 space-y-2">
+            <div className="flex items-center justify-between">
+              <h2 className="text-sm font-bold text-[var(--text)]">
+                New Devices Today
+              </h2>
+              <span className="rounded-full bg-[var(--surface-muted)] border border-[var(--border)] px-2 py-0.5 text-xs font-semibold text-[var(--text)]">
+                {overview.today.devicesCount}
+              </span>
+            </div>
+            {overview.today.devices.length === 0 ? (
+              <p className="text-xs text-[var(--text-muted)]">
+                No new devices added in the last 24h.
+              </p>
+            ) : (
+              <ul className="space-y-1.5 text-xs max-h-48 overflow-y-auto">
+                {overview.today.devices.map((d) => (
+                  <li key={d.id}>
+                    <Link
+                      href={`/devices/${d.codename}`}
+                      className="text-[var(--accent-text)] hover:underline font-medium"
+                    >
+                      {d.name}
+                    </Link>{" "}
+                    <span className="font-mono text-[var(--text-muted)]">
+                      ({d.codename})
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+
+          <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4 space-y-2">
+            <div className="flex items-center justify-between">
+              <h2 className="text-sm font-bold text-[var(--text)]">
+                New Sources Today
+              </h2>
+              <span className="rounded-full bg-[var(--surface-muted)] border border-[var(--border)] px-2 py-0.5 text-xs font-semibold text-[var(--text)]">
+                {overview.today.sourcesCount}
+              </span>
+            </div>
+            {overview.today.sources.length === 0 ? (
+              <p className="text-xs text-[var(--text-muted)]">
+                No new sources added in the last 24h.
+              </p>
+            ) : (
+              <ul className="space-y-1.5 text-xs max-h-48 overflow-y-auto">
+                {overview.today.sources.map((s) => (
+                  <li key={s.id} className="truncate">
+                    <span className="font-medium text-[var(--text)]">
+                      {s.name}
+                    </span>{" "}
+                    <span className="text-[var(--text-muted)]">
+                      ({s.type})
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </section>
+      )}
 
       {/* Tabs */}
       <div className="flex gap-2 border-b border-[var(--border)] pb-2">
