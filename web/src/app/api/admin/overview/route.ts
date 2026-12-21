@@ -22,6 +22,7 @@ export async function GET() {
   }
 
   const since24h = new Date(Date.now() - 24 * 60 * 60 * 1000);
+  const since7d = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
 
   const [
     [liveReleaseRow],
@@ -38,6 +39,11 @@ export async function GET() {
     todayReleases,
     [todaySourcesCountRow],
     todaySources,
+    dailyBuildsRows,
+    dailyDevicesRows,
+    dailySourcesRows,
+    dailyRunsRows,
+    recentLogs,
   ] = await Promise.all([
     db
       .select({ count: sql<number>`count(*)::int` })
@@ -57,7 +63,7 @@ export async function GET() {
         message: automationLogs.message,
       })
       .from(automationLogs)
-      .where(inArray(automationLogs.stage, ["heartbeat", "publish"]))
+      .where(inArray(automationLogs.stage, ["heartbeat", "publish", "nightly_done"]))
       .orderBy(desc(automationLogs.createdAt))
       .limit(1),
     db
@@ -141,7 +147,78 @@ export async function GET() {
       .where(gte(sources.createdAt, since24h))
       .orderBy(desc(sources.id))
       .limit(10),
+    db
+      .select({
+        day: sql<string>`to_char(date_trunc('day', ${releases.createdAt}), 'YYYY-MM-DD')`,
+        count: sql<number>`count(*)::int`,
+      })
+      .from(releases)
+      .where(
+        and(
+          gte(releases.createdAt, since7d),
+          inArray(releases.verificationStatus, ["auto_published", "verified"])
+        )
+      )
+      .groupBy(sql`date_trunc('day', ${releases.createdAt})`),
+    db
+      .select({
+        day: sql<string>`to_char(date_trunc('day', ${devices.createdAt}), 'YYYY-MM-DD')`,
+        count: sql<number>`count(*)::int`,
+      })
+      .from(devices)
+      .where(gte(devices.createdAt, since7d))
+      .groupBy(sql`date_trunc('day', ${devices.createdAt})`),
+    db
+      .select({
+        day: sql<string>`to_char(date_trunc('day', ${sources.createdAt}), 'YYYY-MM-DD')`,
+        count: sql<number>`count(*)::int`,
+      })
+      .from(sources)
+      .where(gte(sources.createdAt, since7d))
+      .groupBy(sql`date_trunc('day', ${sources.createdAt})`),
+    db
+      .select({
+        day: sql<string>`to_char(date_trunc('day', ${automationLogs.createdAt}), 'YYYY-MM-DD')`,
+        count: sql<number>`count(*)::int`,
+      })
+      .from(automationLogs)
+      .where(
+        and(
+          gte(automationLogs.createdAt, since7d),
+          inArray(automationLogs.stage, ["heartbeat", "nightly_done", "discovery", "publish"])
+        )
+      )
+      .groupBy(sql`date_trunc('day', ${automationLogs.createdAt})`),
+    db
+      .select({
+        id: automationLogs.id,
+        stage: automationLogs.stage,
+        message: automationLogs.message,
+        createdAt: automationLogs.createdAt,
+      })
+      .from(automationLogs)
+      .where(gte(automationLogs.createdAt, since7d))
+      .orderBy(desc(automationLogs.createdAt))
+      .limit(25),
   ]);
+
+  const dailyMap = new Map<
+    string,
+    { day: string; builds: number; devices: number; sources: number; runs: number }
+  >();
+  const ensureDay = (day: string) => {
+    if (!dailyMap.has(day)) {
+      dailyMap.set(day, { day, builds: 0, devices: 0, sources: 0, runs: 0 });
+    }
+    return dailyMap.get(day)!;
+  };
+  for (const r of dailyBuildsRows) ensureDay(r.day).builds = r.count;
+  for (const r of dailyDevicesRows) ensureDay(r.day).devices = r.count;
+  for (const r of dailySourcesRows) ensureDay(r.day).sources = r.count;
+  for (const r of dailyRunsRows) ensureDay(r.day).runs = r.count;
+  const dailyActivity = Array.from(dailyMap.values()).sort((a, b) =>
+    b.day.localeCompare(a.day)
+  );
 
   const lastSuccessAt = latestSuccess?.createdAt ?? null;
   const staleWarning =
@@ -176,5 +253,7 @@ export async function GET() {
       sourcesCount: todaySourcesCountRow?.count ?? 0,
       sources: todaySources,
     },
+    dailyActivity,
+    recentLogs,
   });
 }

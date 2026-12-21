@@ -30,6 +30,19 @@ interface OverviewData {
     sourcesCount: number;
     sources: { id: number; name: string; type: string }[];
   };
+  dailyActivity?: {
+    day: string;
+    builds: number;
+    devices: number;
+    sources: number;
+    runs: number;
+  }[];
+  recentLogs?: {
+    id: number;
+    stage: string;
+    message: string;
+    createdAt: string;
+  }[];
 }
 
 interface OpenReport {
@@ -322,6 +335,67 @@ export default function AdminDashboardClient() {
               </ul>
             )}
           </div>
+        </section>
+      )}
+
+      {/* Daily Activity (Last 7 Days) */}
+      {overview?.dailyActivity && overview.dailyActivity.length > 0 && (
+        <section className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4 space-y-3">
+          <h2 className="text-sm font-bold text-[var(--text)]">
+            Daily Activity (Last 7 Days)
+          </h2>
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead>
+                <tr className="border-b border-[var(--border)] text-[var(--text-muted)]">
+                  <th className="py-1.5 pr-4 font-semibold">Date</th>
+                  <th className="py-1.5 pr-4 font-semibold">New Builds</th>
+                  <th className="py-1.5 pr-4 font-semibold">New Devices</th>
+                  <th className="py-1.5 pr-4 font-semibold">New Sources</th>
+                  <th className="py-1.5 font-semibold">Worker Runs</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[var(--border)]">
+                {overview.dailyActivity.map((d) => (
+                  <tr key={d.day}>
+                    <td className="py-2 pr-4 font-mono text-[var(--text)]">
+                      {d.day}
+                    </td>
+                    <td className="py-2 pr-4 font-semibold text-[var(--text)]">
+                      +{d.builds}
+                    </td>
+                    <td className="py-2 pr-4 font-semibold text-[var(--text)]">
+                      +{d.devices}
+                    </td>
+                    <td className="py-2 pr-4 font-semibold text-[var(--text)]">
+                      +{d.sources}
+                    </td>
+                    <td className="py-2 text-[var(--text-muted)]">
+                      {d.runs}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          {overview.recentLogs && overview.recentLogs.length > 0 && (
+            <details className="pt-2 border-t border-[var(--border)] text-xs">
+              <summary className="cursor-pointer font-semibold text-[var(--accent-text)] select-none">
+                Recent automation events ({overview.recentLogs.length})
+              </summary>
+              <ul className="mt-2 space-y-1 max-h-48 overflow-y-auto text-[var(--text-muted)]">
+                {overview.recentLogs.map((l) => (
+                  <li key={l.id}>
+                    <span className="font-mono text-[var(--text)]">
+                      {new Date(l.createdAt).toLocaleString()}
+                    </span>{" "}
+                    · <span className="font-semibold">[{l.stage}]</span>{" "}
+                    {l.message}
+                  </li>
+                ))}
+              </ul>
+            </details>
+          )}
         </section>
       )}
 
